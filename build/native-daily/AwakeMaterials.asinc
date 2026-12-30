@@ -1,0 +1,195 @@
+  private static const AWAKE_RAID:String=P+"dungeon.view.wipeout.DungeonWipeoutWindow";
+  private static var awakeRaid:Object,awakeDrops:Object,awakeSeq:uint,awakeTier:int,awakeMaterial:uint;
+  private static var awakeConfirmedTiers:Object,awakeSkipped:Object,awakeNinja:uint,awakeSkipCount:int;
+  private static var awakeHp:int,awakeRuns:int,awakeUpgrades:int;
+  private static var awakeUnavailable:Object,awakeRouteNinja:uint;
+  private static var awakeScope:Object,awakeReserve:int=0,awakeCanSweep:Boolean=true,awakeOrder:Array,awakeAttrs:Object;
+  private static function awakeStrength():int {
+   var u:Object=cls("base.ApplicationData")["singleton"].selfInfo;
+   if(!u||!(u.maxStrength>0)||!isFinite(Number(u.strength))||u.strength<0)throw new Error("未取得角色当前体力");
+   return int(u.strength);
+  }
+  private static function awakeDone(reason:String):void {
+   stop(reason+"；已扫荡 "+awakeRuns+" 次，觉醒 "+awakeUpgrades+" 次，本轮跳过 "+awakeSkipCount+" 名，剩余体力 "+awakeStrength(),true);
+  }
+  private static function awakeRoster():void {
+   if(awakeStrength()<60){awakeDone("体力低于60，结束材料扫荡");return;}
+   var c:Class=cls("ninja.command.RequestStrengthenListCommand");
+   groupRequest(new c(),"awake_roster");lastAction="核对已招募忍者和觉醒条件";
+  }
+  private static function awakeStart(manual:Boolean=false,ids:Object=null):void {
+   // The reserve is a strict post-sweep floor in addition to the existing 60
+   // start threshold. A failed settings read must not spend reserved stamina.
+   awakeScope=manual?ids:null;awakeCanSweep=false;awakeReserve=0;awakeOrder=[];awakeAttrs=null;
+   if(flLoad()){
+    awakeCanSweep=manual||flPrefs.sweep;awakeReserve=flPrefs.reserve;awakeOrder=flPrefs.order.concat();
+    if(awakeOrder.length)awakeAttrs=flReadAttrs();
+   }
+   awakeRaid=null;awakeDrops=null;awakeUnavailable={};awakeConfirmedTiers={};awakeSkipped={};awakeRuns=awakeUpgrades=awakeSkipCount=0;
+   awakeRoster();
+  }
+  private static function awakeDungeonList(elite:Boolean):void {
+   var types:Class=cls("serverProto.dungeon.ProtoGetDungeonListType"),c:Class=cls("dungeon.command.RequestDungeonListCommand");
+   groupRequest(new c(elite?types["PROTO_GET_DUNGEON_LIST_TYPE_ELITE"]:types["PROTO_GET_DUNGEON_LIST_TYPE_NORMAL"]),elite?"awake_elite":"awake_normal");
+   lastAction="读取"+(elite?"精英":"剧情")+"副本掉落和通关情况";
+  }
+  private static function awakeRouteAvailable(d:Object,elite:Boolean,hp:int):Boolean {
+   // Only the elite inner model maintains sequential unlock flags.
+   return d&&d.cfg&&!awakeUnavailable[d.id]&&d.bestEvaluate>=3&&d.cfg.wipeOutNeedTime>0&&
+          awakeCanSweep&&flCanSweep(hp,d.cfg.costHp,awakeReserve)&&(!elite||(d.unlocked&&d.passUpperCount>d.passCount));
+  }
+  private static function awakeIndex():void {
+   var dmodel:Object=model(String(cls("def.ModelDef")["DUNGEON"])),types:Class=cls("dungeon.def.DungeonTypeDef");
+   var hp:int=awakeStrength();awakeDrops={};
+   for each(var key:String in ["NORMAL","ELITE"]){
+    var inner:Object=dmodel.getInnerModel(types[key]);
+    if(!inner||!inner.dungeons)throw new Error("未取得副本列表："+key);
+    for each(var d:Object in inner.dungeons){
+     if(!awakeRouteAvailable(d,key=="ELITE",hp))continue;
+     for each(var id:uint in d.cfg.gifts){
+      var old:Object=awakeDrops[id];
+      if(!old||d.cfg.costHp<old.cfg.costHp||(d.cfg.costHp==old.cfg.costHp&&d.id<old.id))awakeDrops[id]=d;
+     }
+    }
+   }
+  }
+  private static function awakeChoose(ninjas:Object):void {
+   if(!ninjas)throw new Error("未取得觉醒清单");
+   if(awakeStrength()<60){awakeDone("体力低于60，结束材料扫荡");return;}
+   var target:Object=null,route:Object=null,item:uint=0,missing:Boolean=false;
+   var routeReady:Boolean=false,checked:int=0,shortages:int=0;
+   var bestRank:int=int.MAX_VALUE,routeRank:int=int.MAX_VALUE;
+   if(awakeOrder&&awakeOrder.length&&!awakeAttrs)awakeAttrs=flReadAttrs();
+   for each(var n:Object in ninjas){
+    if(!n||!n.hasNinja||(awakeScope&&!awakeScope[n.id]))continue;
+    if(n.sequence in awakeConfirmedTiers && n.levelUpgrade<awakeConfirmedTiers[n.sequence]){
+     if(!awakeSkipped[n.sequence]){awakeSkipped[n.sequence]=true;awakeSkipCount++;}
+     continue;
+    }
+    var a:Object=n.awaken;
+    if(!a||n.levelUpgrade>=a.max_awake_level)continue;
+    checked++;
+    var levelReady:Boolean=n.level>=a.need_level;
+    var rank:int=flRank(n.id,awakeOrder,awakeAttrs);
+    if(a.itemInfoList==null)throw new Error("未取得觉醒材料");
+    var enough:Boolean=true;
+    for each(var m:Object in a.itemInfoList){
+     if(!m||m.needNum<=m.hasNum)continue;
+     missing=true;enough=false;shortages++;
+     var d:Object=awakeDrops?awakeDrops[m.itemId]:null;
+     if(d&&(!route||rank<routeRank||(rank==routeRank&&((levelReady&&!routeReady)||(levelReady==routeReady&&d.cfg.costHp<route.cfg.costHp))))){
+      routeRank=rank;
+      route=d;item=m.itemId;awakeRouteNinja=n.id;routeReady=levelReady;
+     }
+    }
+    if(enough&&levelReady&&!awakeSkipped[n.sequence]&&(!target||rank<bestRank||(rank==bestRank&&n.sequence<target.sequence))){
+     target=n;bestRank=rank;
+    }
+   }
+   var c:Class;
+   if(target){
+    awakeNinja=target.id;awakeSeq=target.sequence;awakeTier=target.levelUpgrade;
+    c=cls(P+"ninja.command.AwakenNinjaCommand");groupRequest(new c(awakeSeq),"awake_upgrade");
+    lastAction="觉醒忍者 "+target.id+"（当前觉醒等级 "+awakeTier+"）";return;
+   }
+   if(!awakeCanSweep){awakeDone("该角色已关闭日常材料扫荡，仅使用现有材料");return;}
+   if(awakeStrength()<=awakeReserve){awakeDone("达到保留体力 "+awakeReserve);return;}
+   if(missing&&!awakeDrops){awakeDungeonList(false);return;}
+   if(!route){
+    readInfo={checkedNinjas:checked,missingEntries:shortages,remainingStrength:awakeStrength()};
+    awakeDone("已检查 "+checked+" 名待觉醒忍者，"+(missing?(awakeReserve?"没有符合保留体力 "+awakeReserve+" 的三星副本":"当前缺料均无可扫荡的三星副本"):"没有待刷材料"));return;
+   }
+   awakeRaid=route;awakeMaterial=item;
+   var extra:Class=cls("dungeon.data.DungeonWipeoutExtraInfo"),info:Object=new extra();
+   info.id=route.id;info.deltaHp=route.cfg.costHp;info.deltaTime=route.cfg.wipeOutNeedTime;info.name=route.cfg.name;
+   c=cls("dungeon.command.RequestUniversalWipeoutCommand");go("awake_panel");
+   readInfo={ninja:awakeRouteNinja,material:item,dungeon:route.id,strength:awakeStrength(),sweeps:awakeRuns};
+   lastAction="打开 "+info.name+"，为忍者 "+awakeRouteNinja+" 补觉醒材料 "+item;
+   new c(cls("dungeon.def.UniversalWipeoutTypeDef")["DUNGEON"],info).call();
+  }
+  private static function skipAwakeNinja():void {
+   if(!awakeSkipped[awakeSeq]){awakeSkipped[awakeSeq]=true;awakeSkipCount++;}
+  }
+  private static function upgradeReceipt():void {
+   if(!groupReady && new Date().time-entered<12000)return;
+   var code:Object=groupReady&&("errorCode" in groupCmd)?groupCmd.errorCode:null;
+   readInfo={ninja:awakeNinja,sequence:awakeSeq,tierBefore:awakeTier,errorCode:code};
+   if(code!=null && Number(code)!=0){
+    readInfo.result="游戏拒绝觉醒，本轮跳过该忍者";
+    skipAwakeNinja();awakeRoster();return;
+   }
+   var n:Object=groupReady&&!groupFailed?groupCmd.ninja:null;
+   if(n&&n.sequence==awakeSeq&&n.id==awakeNinja&&n.levelUpgrade>awakeTier){
+    readInfo.result="已确认觉醒";readInfo.tierAfter=n.levelUpgrade;
+    awakeConfirmedTiers[awakeSeq]=n.levelUpgrade;awakeUpgrades++;awakeDrops=null;awakeRoster();return;
+   }
+   readInfo.result="觉醒回执不明，只读复核忍者等级";
+   var c:Class=cls("ninja.command.RequestStrengthenListCommand");
+   groupRequest(new c(),"awake_verify");lastAction=readInfo.result;
+  }
+  private static function verifyUpgrade():void {
+   if(!groupReady && new Date().time-entered<12000)return;
+   if(!groupReady||groupFailed||("errorCode" in groupCmd&&groupCmd.errorCode)||groupCmd.allNinjaInfo==null){
+    readInfo.result="觉醒等级无法复核，结束本轮准备";
+    skipAwakeNinja();awakeDone(readInfo.result);return;
+   }
+   var result:Object=null;
+   for each(var n:Object in groupCmd.allNinjaInfo)
+    if(n&&n.hasNinja&&n.sequence==awakeSeq&&n.id==awakeNinja){result=n;break;}
+   if(result&&result.levelUpgrade>awakeTier){
+    readInfo.result="重读确认觉醒";readInfo.tierAfter=result.levelUpgrade;
+    awakeConfirmedTiers[awakeSeq]=result.levelUpgrade;awakeUpgrades++;awakeDrops=null;
+   }else{
+    readInfo.result="重读未确认升级，本轮跳过该忍者";
+    if(result)readInfo.tierAfter=result.levelUpgrade;
+    skipAwakeNinja();
+   }
+   awakeRoster();
+  }
+  private static function awakeStep():void {
+   if(phase=="awake_upgrade"){upgradeReceipt();return;}
+   if(phase=="awake_verify"){verifyUpgrade();return;}
+   var c:Class,panel:Object,parts:Array,del:Object,states:Class;
+   if(phase=="awake_panel"||phase=="awake_sweep"){
+    panel=find(AWAKE_RAID);if(!panel||!exposed(panel))return;
+    parts=read(panel);del=parts[1];states=cls("dungeon.def.UniversalWipeoutStateDef");
+    if(!del.model||!del.model.data||!del.model.data.extra)return;
+    if(del.model.data.extra.id!=awakeRaid.id){stop("扫荡窗口与目标副本不符");return;}
+    if(phase=="awake_sweep"){
+     if(del.state!=states["COMPLETE"]||awakeStrength()>=awakeHp)return;
+     awakeRuns++;
+     readInfo={ninja:awakeRouteNinja,material:awakeMaterial,dungeon:awakeRaid.id,sweeps:awakeRuns,
+               strengthBefore:awakeHp,strengthAfter:awakeStrength()};
+     panel.close();awakeRaid=null;awakeDrops=null;awakeRoster();return;
+    }
+    if(del.state==states["RUNNING"]||del.state==states["COMPLETE"]){stop("已有其他扫荡待结算，保留窗口");return;}
+    if(!parts[0].wipeoutTips.visible)return;
+    awakeHp=awakeStrength();
+    if(awakeHp<60){panel.close();awakeDone("体力低于60，结束材料扫荡");return;}
+    if(flIdentity!=flKey(cls("base.ApplicationData")["singleton"].selfInfo)){stop("角色已切换，停止觉醒材料扫荡");return;}
+    if(!awakeRouteAvailable(awakeRaid,awakeRaid.type==cls("dungeon.def.DungeonTypeDef")["ELITE"],awakeHp)||int(parts[2])<1){
+     awakeUnavailable[awakeRaid.id]=true;
+     readInfo={unavailableDungeon:awakeRaid.id,material:awakeMaterial,result:"该副本无可用次数，改查其他副本和忍者"};
+     panel.close();awakeRaid=null;awakeDrops=null;awakeRoster();return;
+    }
+    if(!click(parts[0].wipeoutBtn,"扫荡一次，补材料 "+awakeMaterial))return;
+    go("awake_sweep");return;
+   }
+   if(phase=="awake_roster"||phase=="awake_materials_read"){
+    if(!groupReady&&new Date().time-entered<15000)return;
+    if(!groupReady||groupFailed||("errorCode" in groupCmd&&groupCmd.errorCode)||groupCmd.allNinjaInfo==null){
+     readInfo.rosterPhase=phase;readInfo.rosterError=groupReady&&("errorCode" in groupCmd)?groupCmd.errorCode:null;
+     awakeDone("未能读全觉醒清单，结束本轮准备");return;
+    }
+   }
+   if(!groupReady)return;
+   if(groupFailed||("errorCode" in groupCmd&&groupCmd.errorCode)){stop("游戏未确认觉醒材料操作："+phase);return;}
+   if(phase=="awake_roster"){
+    c=cls("ninja.command.RequestFillAwakenCommand");var fill:Object=new c();
+    fill.allNinjaInfo=groupCmd.allNinjaInfo;groupRequest(fill,"awake_materials_read");return;
+   }
+   if(phase=="awake_materials_read"){awakeChoose(groupCmd.allNinjaInfo);return;}
+   if(phase=="awake_normal"){awakeDungeonList(true);return;}
+   if(phase=="awake_elite"){awakeIndex();awakeRoster();return;}
+
+  }

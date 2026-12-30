@@ -1,0 +1,33 @@
+﻿首页角色图片来源（2026-10-22）
+
+使用现成的腾讯《火影忍者》手游官方忍者资料站角色 PNG，未使用 AI 生成图片。
+官方网站：https://hyrz.qq.com/cp/a20260622ninja/index.html
+这些图片用于 FlashLite 首页装饰；游戏入口仍指向火影忍者 OL 官方选服页面。
+图片原文件未经修改，页面通过 CSS 适配大小和显示区域。
+
+春野樱「疾风传」
+文件：assets/characters/sakura.png
+资料：https://hyrz.qq.com/act/a20240723fashion/ninja-data/prod/90037.json
+原图：https://ninja.hyrz.qq.com/hyrz/prod/ninja/90037/bd1.png?t=1787729490
+SHA256: 378795f337760401ea6d526b34e54fdc1bb9c306a3f025a6e01a683db74b5e66
+
+山中井野「疾风传」
+文件：assets/characters/ino.png
+资料：https://hyrz.qq.com/act/a20240723fashion/ninja-data/prod/90113.json
+原图：https://ninja.hyrz.qq.com/hyrz/prod/ninja/90113/bd1.png?t=1787729490
+SHA256: efbae620ead4fef0a8b4eff760862822414d09c3da65ad9b83c63aa9d531e2a4
+
+纲手
+文件：assets/characters/tsunade.png
+资料：https://hyrz.qq.com/act/a20240723fashion/ninja-data/prod/90012.json
+原图：https://ninja.hyrz.qq.com/hyrz/prod/ninja/90012/bd1.png?t=1787729486
+SHA256: 6c749733ae7398a3e82d6c71450bf430b45139c11c450de0876471e641d6cc29
+
+角色与美术版权归原权利方所有。来源记录不代表获得额外的商业或再分发授权。
+
+2026-10-24：游戏留白漫画衬底
+由用户提供第 1、4、7、10、13、16、19、22、25、28、31、34、37、40、43、46、49、52、53、55、58、61、67、72 卷卷首图片，共 24 张。原图不修改。使用用户确认的宽 400 像素无损 PNG 副本，按宽 200 个屏幕像素等比例显示。处理时先将索引色展开为 RGB，再进行 Lanczos 抗锯齿缩小，保留原图色彩与明暗；PNG 原样内置于程序资源，不再次编码。
+素材及校验记录见源码 assets/backdrops/sources.json；无运行时联网下载。
+
+2026-10-24：程序图标
+由用户提供的 1155 × 786 人物截图裁剪，取原图 (280, 0) 起的 640 × 640 区域，排除底部中英文字幕；保持原色，没有生成或重绘。缩小为 16、20、24、32、40、48、64、128、256 像素，嵌入程序图标。

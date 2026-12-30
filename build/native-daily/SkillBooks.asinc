@@ -1,0 +1,92 @@
+  private static var skillTarget:Object,skillBefore:int,skillVerify:uint;
+  private static var skillSubmittedAt:Number,skillWindow:Object,skillRecovered:uint;
+  private static function skillList(verify:uint=0,reopening:Boolean=false):void {
+   skillVerify=verify;
+   if(!verify&&!reopening)skillRecovered=0;
+   if(!verify){skillWindow=null;skillSubmittedAt=0;}
+   var c:Class=cls("dungeon.command.RequestDungeonListCommand");
+   var req:Object=new c(cls("dungeon.def.DungeonTypeDef")["ELITE"]);
+   req.treasureFlag=true;groupRequest(req,"skill_list");lastAction=verify?"重读困难宝库 "+verify+" 的挑战次数":"核对两个困难宝库的剩余次数";
+  }
+  private static function skillWait(reason:String):void {
+   readInfo.skillPending=true;stop(reason,true);
+  }
+  private static function skillStep():void {
+   if(phase=="skill_list"){
+    if(!groupReady){
+     if(new Date().time-entered>10000)skillWait("困难宝库次数查询未返回，待下轮复核");
+     return;
+    }
+    if(groupFailed||("errorCode" in groupCmd&&groupCmd.errorCode)){skillWait("技能书次数读取失败");return;}
+    var inner:Object=model(String(cls("def.ModelDef")["DUNGEON"])).getInnerModel(cls("dungeon.def.DungeonTypeDef")["ELITE"]);
+    var count:int=0,left:int=0,d:Object;skillTarget=null;
+    for each(d in inner.dungeons){
+     if(d.id!=4502&&d.id!=4504)continue;
+     count++;if(d.passUpperCount<=0||d.passCount<0||d.passCount>d.passUpperCount){skillWait("困难本次数未确认");return;}
+     if(d.id==skillVerify){
+      readInfo.usedAfter=d.passCount;
+      if(d.passCount<=skillBefore){
+       if(new Date().time-skillSubmittedAt<12000){go("skill_recheck");lastAction="等待次数回报，仅复查";return;}
+       skillWait("困难宝库 "+skillVerify+" 已点扫荡，次数仍为 "+d.passCount+"/"+d.passUpperCount+"，待下轮复核");return;
+      }
+      readInfo.verifiedDungeon=skillVerify;
+     }
+     left+=d.passUpperCount-d.passCount;
+     if(!skillTarget&&d.passCount<d.passUpperCount&&d.bestEvaluate>=3&&d.cfg&&d.cfg.costHp>0&&awakeStrength()>=d.cfg.costHp)skillTarget=d;
+    }
+    if(count!=2){skillWait("两个困难本的次数未读全");return;}
+    if(skillVerify&&skillWindow&&skillWindow.isShow){
+     if(!exposed(skillWindow)){skillWait("次数已确认，扫荡窗口被遮挡，待下轮收尾");return;}
+     var sd:Object=read(skillWindow)[1];
+     if(!sd.model||!sd.model.data||!sd.model.data.extra||sd.model.data.extra.id!=skillVerify||
+        sd.state==cls("dungeon.def.UniversalWipeoutStateDef")["RUNNING"]){
+      skillWait("次数已更新，扫荡窗口尚未结算");return;
+     }
+     skillWindow.close();
+    }
+    skillWindow=null;
+    if(!left){stop("两个困难技能书副本今日次数已用完",true);return;}
+    if(!skillTarget){skillWait("困难技能书副本尚余 "+left+" 次，体力或三星条件未满足");return;}
+    var c:Class=cls("dungeon.data.DungeonWipeoutExtraInfo"),extra:Object=new c();
+    extra.id=skillTarget.id;extra.deltaHp=skillTarget.cfg.costHp;extra.deltaTime=skillTarget.cfg.wipeOutNeedTime;extra.name=skillTarget.cfg.name;
+    c=cls("dungeon.command.RequestUniversalWipeoutCommand");go("skill_panel");
+    lastAction="打开困难技能书副本 "+skillTarget.id;
+    new c(cls("dungeon.def.UniversalWipeoutTypeDef")["DUNGEON"],extra).call();return;
+   }
+   if(phase=="skill_recheck"){
+    if(new Date().time-entered>=1200)skillList(skillVerify);
+    return;
+   }
+   var panel:Object=find(AWAKE_RAID);
+   if(phase=="skill_receipt"){
+    var elapsed:Number=new Date().time-skillSubmittedAt;
+    if(panel===skillWindow&&panel){
+     var receipt:Object=read(panel)[1];
+     if(receipt.model&&receipt.model.data&&receipt.model.data.extra&&receipt.model.data.extra.id==skillTarget.id){
+      readInfo.windowState=receipt.state;
+      if(receipt.state==cls("dungeon.def.UniversalWipeoutStateDef")["COMPLETE"]&&exposed(panel)){
+       panel.close();skillList(skillTarget.id);return;
+      }
+     }
+    }
+    if(elapsed>=2500)skillList(skillTarget.id);
+    return;
+   }
+   if(!panel||!exposed(panel))return;
+   var a:Array=read(panel),del:Object=a[1],states:Class=cls("dungeon.def.UniversalWipeoutStateDef");
+   if(!del.model||!del.model.data||!del.model.data.extra)return;
+   if(del.model.data.extra.id!=skillTarget.id){skillWait("扫荡窗口与困难本不一致");return;}
+   if(del.state==states["COMPLETE"]){
+    if(skillRecovered==skillTarget.id){skillWait("上次扫荡结算窗口仍未释放");return;}
+    skillRecovered=skillTarget.id;panel.close();skillList(0,true);lastAction="收起已完成的扫荡窗口，重新核对困难本次数";return;
+   }
+   if(del.state==states["RUNNING"]){skillWait("已有困难本扫荡进行中，保留窗口");return;}
+   if(!a[0].wipeoutTips.visible)return;
+   if(int(a[2])<1||awakeStrength()<skillTarget.cfg.costHp){panel.close();skillWait("技能书扫荡暂不可用");return;}
+   skillBefore=skillTarget.passCount;var hpBefore:int=awakeStrength();
+   if(click(a[0].wipeoutBtn,"扫荡困难技能书副本 "+skillTarget.id)){
+    skillWindow=panel;skillSubmittedAt=new Date().time;
+    readInfo={dungeon:skillTarget.id,usedBefore:skillBefore,limit:skillTarget.passUpperCount,hpBeforeClick:hpBefore};
+    go("skill_receipt");
+   }
+  }

@@ -1,0 +1,11 @@
+ var r,c;
+ call('stop');m.fixture('reset','worship_normal');r=call('begin_worship');test('no saved team cannot start',r.code==='missing_team');
+ r=call('worship_team_0:0,1:3,2:6,3:1');test('first preset configured',r.code==='ok');
+ r=await task('worship','worship_normal');c=m.fixture('worship_stats');test('normal match battle auto and rewards',r.done&&c.matches===1&&c.ended===1&&m.fixture('tasks').auto===1);test('unchanged preset avoids formation traffic',c.arranges.length===0&&c.revives===0);
+ r=await task('worship','worship_signup');c=m.fixture('worship_stats');test('signup selects eligible roster then battles',r.done&&c.signups===1&&c.matches===1);
+ r=await task('worship','worship_revive');c=m.fixture('worship_stats');test('revive uses existing medicine once then fights',r.done&&c.revives===1&&m.fixture('worship_medicine')===40&&c.matches===1);
+ r=await task('worship','worship_poor');c=m.fixture('worship_stats');test('insufficient medicine no alternate team or fight',!r.running&&!r.done&&c.revives===0&&c.matches===0&&c.arranges.length===0);
+ r=await task('worship','worship_revive_stale');c=m.fixture('worship_stats');test('unconfirmed revive not resent',!r.running&&!r.done&&c.revives===1&&c.matches===0);
+ r=await task('worship','worship_revive_rejected');c=m.fixture('worship_stats');test('rejected revive not retried',!r.running&&!r.done&&c.revives===1&&c.matches===0);
+ r=await task('worship','worship_done');c=m.fixture('worship_stats');test('already complete acknowledges rewards without battle',r.done&&c.matches===0&&c.ended===1);
+ r=await task('worship','worship_exhausted');c=m.fixture('worship_stats');test('all defeated original end rewards',r.done&&c.revives===0&&c.matches===0&&c.ended===1);

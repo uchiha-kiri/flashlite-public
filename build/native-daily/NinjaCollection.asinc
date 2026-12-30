@@ -1,0 +1,217 @@
+  include "NinjaCollectionRules.asinc"
+  private static const FL_NINJA_VIEW:String=P+"ninja.view.";
+  private static const FL_STORAGE:String=FL_NINJA_VIEW+"pages.formation.storage.";
+  private static const FL_UPGRADE:String=FL_NINJA_VIEW+"pages.strengthen.components.ninjaListSection.";
+  private static var flHost:DisplayObjectContainer,flBar:Sprite,flPanel:Sprite,flTitle:TextField,flMsg:TextField,flReserve:TextField;
+  private static var flHostKey:String="",flSpend:Boolean=false,flFiltering:Boolean=false,flPrompt:String="",flPendingDelete:Boolean=false;
+  private static var flGrid:Object,flOriginal:Array,flReduced:Array,flFilterCount:int;
+  private static function flText(parent:Sprite,t:String,x:Number,y:Number,w:Number,color:uint=0xEDF3F7,size:int=13,center:Boolean=false):TextField {
+   var field:TextField=new TextField();
+   field.defaultTextFormat=new TextFormat("Microsoft YaHei",size,color,center,null,null,null,null,center?"center":"left");
+   field.x=x;field.y=y;field.width=w;field.height=25;field.text=t;field.selectable=false;field.mouseEnabled=false;
+   parent.addChild(field);return field;
+  }
+  private static function flBtn(parent:Sprite,name:String,t:String,x:int,y:int,w:int,highlight:Boolean=false):Sprite {
+   var b:Sprite=new Sprite();b.x=x;b.y=y;b.buttonMode=true;b.mouseChildren=false;b.name="flNC_"+name;
+   b.graphics.lineStyle(1,highlight?0xF3CB70:0x548899);
+   b.graphics.beginFill(highlight?0x8F4319:0x13374C);b.graphics.drawRoundRect(0,0,w,26,7);b.graphics.endFill();
+   flText(b,t,0,1,w,highlight?0xFFF0C8:0xDAF6FC,13,true);
+   b.addEventListener(MouseEvent.CLICK,flAction);parent.addChild(b);return b;
+  }
+  private static function flInput(parent:Sprite,value:String,x:int,y:int,w:int,max:int):TextField {
+   var field:TextField=flText(parent,value,x,y,w,0xFFDF9B,14);
+   field.type="input";field.maxChars=max;field.selectable=field.mouseEnabled=true;field.background=true;
+   field.backgroundColor=0x0B1622;field.border=true;field.borderColor=0x557383;return field;
+  }
+  private static function flNote(t:String):void {
+   if(flMsg)flMsg.text=t;
+  }
+  private static function flGroup():Object{return flPrefs.groups[flPrefs.selected];}
+  private static function flDrawBar():void {
+   while(flBar.numChildren)flBar.removeChildAt(0);
+   flBtn(flBar,"open",flPanel?"收起分组":("忍者分组 · "+flGroup().title),0,0,186,!!flPanel);
+   if(flFiltering)flBtn(flBar,"filter","取消筛选 "+flFilterCount,193,0,110,true);
+   if(!flPanel&&flPrompt)flText(flBar,flPrompt,flFiltering?312:193,1,275,0xFFE39A);
+  }
+  private static function flDraw(t:String=""):void {
+   if(!flPanel)return;
+   while(flPanel.numChildren)flPanel.removeChildAt(0);
+   var g:Object=flGroup(),n:int=0,k:String;
+   for(k in g.ids)n++;
+   flText(flPanel,"分组   "+(flPrefs.selected+1)+" / "+flPrefs.groups.length+"     已收藏 "+n+" 名",15,11,269,0xFFDC94,15);
+   flBtn(flPanel,"prev","‹",310,10,36);flBtn(flPanel,"next","›",352,10,36);
+   flTitle=flInput(flPanel,g.title,16,47,151,10);
+   flBtn(flPanel,"new","新建",174,46,62);flBtn(flPanel,"rename","改名",242,46,62);
+   flBtn(flPanel,"delete",flPendingDelete?"确认删除":"删除组",310,46,78,flPendingDelete);
+   flBtn(flPanel,"filter",flFiltering?"取消筛选":"只看本组",16,83,97,flFiltering);
+   flText(flPanel,"右键或 Shift＋左键点击卡片即可增删",120,86,273);
+   flText(flPanel,"收集属性优先级    依次点击选择，再次点击取消",15,129,381,0xFFDC94,14);
+   for(var i:int=0;i<FL_STATS.length;i++){
+    var seq:int=flPrefs.order.indexOf(FL_STATS[i]);
+    flBtn(flPanel,"stat"+i,(seq<0?"":String(seq+1)+" ")+FL_STATS[i],16+i*63,161,57,seq>=0);
+   }
+   flText(flPanel,"扫荡后保留体力",15,205,156);
+   flReserve=flInput(flPanel,String(flPrefs.reserve),173,202,60,4);flReserve.restrict="0-9";
+   flBtn(flPanel,"save","保存",240,201,55);
+   flBtn(flPanel,"sweep",flPrefs.sweep?"日常扫荡开":"日常扫荡关",302,201,86,flPrefs.sweep);
+   flBtn(flPanel,"spend",flSpend?"☑ 本次扫荡":"☐ 本次扫荡",16,235,105,flSpend);
+   flText(flPanel,"仅在幻象、困难宝库次数用完后扫荡",128,238,265,0xB2C9D5);
+   flText(flPanel,"修行仅提升已选的收集属性，先攻不可修行。",15,265,380,0xB2C9D5);
+   flText(flPanel,flFiltering?"手动范围   "+g.title+"（本组全部已招募忍者）":"手动范围   全部已招募忍者",15,294,380,0xFFDC94,14);
+   if(flBatch){
+    flBtn(flPanel,"stop","停止后续操作",16,327,372,true);
+   }else{
+    flBtn(flPanel,"awaken",flPrompt=="awaken"?"确认消耗觉醒材料":"批量觉醒",16,327,182,flPrompt=="awaken");
+    flBtn(flPanel,"train",flPrompt=="train"?"确认消耗修行符":"按属性批量修行",206,327,182,flPrompt=="train");
+   }
+   flMsg=flText(flPanel,t,15,361,377,0xA2E6CB);flMsg.multiline=true;flMsg.wordWrap=true;flMsg.height=51;
+   flDrawBar();
+  }
+  private static function flCurrent():Boolean {
+   return flHost&&flHost.stage&&flHostKey==flIdentity&&flHostKey==flKey(cls("base.ApplicationData")["singleton"].selfInfo);
+  }
+  private static function flAction(e:MouseEvent):void {
+   e.stopImmediatePropagation();
+   try{
+    if(!flCurrent())return;
+    var key:String=e.currentTarget.name.substr(5);
+    var confirm:Boolean=flPrompt==key,del:Boolean=flPendingDelete;
+    flPendingDelete=false;flPrompt="";
+    if(key=="open"){
+     if(flPanel){
+      if(flBatch){flNote("请先停止批量操作");return;}
+      flSpend=false;flPanel.parent.removeChild(flPanel);flPanel=null;flMsg=null;flReserve=flTitle=null;flDrawBar();
+     }else{
+      flPanel=new Sprite();flPanel.name="FlashLiteNinjaCollection";flPanel.y=32;
+      flPanel.graphics.lineStyle(1,0xBF9953);flPanel.graphics.beginFill(0x101D2B,0.99);
+      flPanel.graphics.drawRoundRect(0,0,404,417,12);flPanel.graphics.endFill();
+      flHost.addChild(flPanel);flPanel.x=flBar.x;flPanel.y=flBar.y+32;
+      flDraw("分组、优先级和扫荡设置仅对当前角色生效。");
+     }return;
+    }
+    if(flBatch){if(key=="stop")flFinishBatch("已停止，正在提交的单次操作仍由游戏处理");else flNote("批量处理中，请先停止");return;}
+    var msg:String="",g:Object=flGroup(),i:int;
+    if(key=="filter"){
+     flFiltering=!flFiltering;flApplyFilter();flDrawBar();flDraw(flFiltering?"筛选叠加于游戏原有筛选，切换分组可查看其他组。":"已恢复游戏列表");return;
+    }
+    if(!flPanel)return;
+    if(key=="spend"){
+     flSpend=!flSpend;flDraw(flSpend?"本次允许消耗体力补缺料。体力低于 60 或不足预留时停止扫荡。":"本次仅使用已有材料");return;
+    }
+    if(key=="awaken"||key=="train"){
+     if(key=="awaken"&&flSpend&&flReserve.text!=String(flPrefs.reserve)){flNote("请先保存保留体力");return;}
+     if(!confirm){flPrompt=key;flDraw(key=="train"?"将使用已有修行符提升所选属性至当前上限。请再次确认。":flSpend?"将用已有材料和体力，至少保留 "+flPrefs.reserve+" 体力。请再次确认。":"将消耗已有觉醒材料，不扫荡、不补体力。请再次确认。");return;}
+     flStartBatch(key);return;
+    }
+    if(key=="prev"||key=="next"){
+     flPrefs.selected=(flPrefs.selected+flPrefs.groups.length+(key=="prev"?-1:1))%flPrefs.groups.length;
+    }else if(key=="delete"){
+     if(!flPrefs.selected){flDraw("默认收藏组不能删除");return;}
+     if(!del){flPendingDelete=true;flDraw("只清除此分组，不影响忍者和其他分组，请再次确认。");return;}
+     flPrefs.groups.splice(flPrefs.selected,1);flPrefs.selected=0;
+    }else if(key=="new"||key=="rename"){
+     var title:String=flTitle.text.replace(/^\s+|\s+$/g,"");
+     if(!title){flDraw("请先输入分组名");return;}
+     if(key=="rename"&&!flPrefs.selected){flDraw("默认收藏组不能改名，请输入名称后选新建");return;}
+     for each(var old:Object in flPrefs.groups)if(old.title==title){flDraw("请在名称框内输入一个新名称");return;}
+     if(key=="new"){
+      if(flPrefs.groups.length>=24){flDraw("最多 24 组");return;}
+      flPrefs.selected=flPrefs.groups.push({title:title,ids:{}})-1;
+     }else g.title=title;
+    }else if(key.indexOf("stat")==0){
+     var name:String=FL_STATS[int(key.substr(4))];i=flPrefs.order.indexOf(name);
+     if(i<0)flPrefs.order.push(name);else flPrefs.order.splice(i,1);
+     msg="已保存。未选属性的忍者仍可觉醒，排在最后。";
+    }else if(key=="save"){
+     if(!/^[0-9]{1,4}$/.test(flReserve.text)){flDraw("体力保留值应为 0 到 9999");return;}
+     flPrefs.reserve=int(flReserve.text);msg="已保存，下轮日常收尾生效";
+    }else if(key=="sweep"){
+     flPrefs.sweep=!flPrefs.sweep;msg=flPrefs.sweep?"下轮收尾允许扫荡材料":"下轮收尾仅使用已有材料";
+    }else return;
+    if(!flSave())msg="写入本地设置失败，当前设置仅本次可用";
+    flApplyFilter();flDraw(msg);
+   }catch(error:*){flFinishBatch("配置未完成："+String(error).substr(0,55));}
+  }
+  private static function flUnwrap(data:Object):Object {
+   if(!data)return null;
+   if("ninjaInfo" in data)return data.ninjaInfo;
+   if("ninja" in data)return data.ninja;
+   return data;
+  }
+  private static function flClickCard(e:MouseEvent):void {
+   if(!e.shiftKey&&e.type!="rightClick")return;
+   try{
+    if(flBatch||!flCurrent())return;
+    for(var child:DisplayObject=e.target as DisplayObject;child&&child!==flHost;child=child.parent){
+     var cn:String=type(child);
+     if(cn!=FL_STORAGE+"StorageNinjaItemRender"&&cn!=FL_UPGRADE+"StrengthenNinjaItemRender"&&
+        cn!=FL_NINJA_VIEW+"pages.formation.pkg.PackageNinjaItemRender")continue;
+     var data:Object=flUnwrap(Object(child).data);if(!data||!uint(data.id))return;
+     e.stopImmediatePropagation();
+     var id:uint=uint(data.id),g:Object=flGroup(),add:Boolean=!g.ids[id];
+     if(add)g.ids[id]=true;else delete g.ids[id];
+     var msg:String=flSave()?(add?"已加入「":"已移出「")+g.title+"」":"本地保存失败";
+     flPrompt="";flPendingDelete=false;flApplyFilter();
+     if(flPanel)flDraw(msg);else{flPrompt=msg;flDrawBar();}return;
+    }
+   }catch(ignore:*){flNote("当前卡片不可读取");}
+  }
+  private static function flFindGrid(node:DisplayObjectContainer):Object {
+   // Only search the two native ninja list controls, never an unrelated grid.
+   var view:Object=descendants(node,FL_UPGRADE+"NinjaListSection");
+   if(view&&view.stage&&view.visible)return view.ninjaGrid;
+   view=descendants(node,FL_STORAGE+"NinjaStorageView");
+   if(view&&view.stage&&view.visible)return descendants(view,P+"ui.components.layouts.EasyLayout");
+   return null;
+  }
+  private static function flRestore():void {
+   try{if(flGrid&&flReduced&&flGrid.dataProvider===flReduced)flGrid.dataProvider=flOriginal;}catch(detached:*){}
+   flGrid=null;flOriginal=flReduced=null;flFilterCount=0;
+  }
+  private static function flApplyFilter(force:Boolean=true):void {
+   if(!flFiltering){flRestore();return;}
+   var shown:Object=flHost?flFindGrid(flHost):null;
+   if(shown!==flGrid){flRestore();flGrid=shown;}
+   if(!shown||!(shown.dataProvider is Array))return;
+   var current:Array=shown.dataProvider;
+   if(current!==flReduced)flOriginal=current;
+   else if(!force)return;
+   var filtered:Array=[],ids:Object=flGroup().ids;
+   for each(var row:Object in flOriginal){
+    var n:Object=flUnwrap(row);
+    if(n&&ids[n.id])filtered.push(row);
+   }
+   // Keep native wrapper instances so selection and dragging still work.
+   shown.dataProvider=filtered;flReduced=shown.dataProvider;flFilterCount=filtered.length;
+   flDrawBar();
+  }
+  private static function flDetach():void {
+   if(flBatch)flFinishBatch("已离开忍者页，停止");
+   flRestore();
+   if(flHost){
+    flHost.removeEventListener(MouseEvent.CLICK,flClickCard,true);
+    flHost.removeEventListener("rightClick",flClickCard,true);
+   }
+   if(flBar&&flBar.parent)flBar.parent.removeChild(flBar);
+   if(flPanel&&flPanel.parent)flPanel.parent.removeChild(flPanel);
+   flHost=null;flHostKey="";flSpend=flFiltering=flPendingDelete=false;flPrompt="";
+   flBar=flPanel=null;flMsg=flReserve=flTitle=null;
+  }
+  private static function flCollectionTick():void {
+   var host:DisplayObjectContainer=find(FL_NINJA_VIEW+"NinjaSystemWindow") as DisplayObjectContainer;
+   if(flHost&&(!flCurrent()||host!==flHost||flBar.parent!==host))flDetach();
+   if(!host||!host.stage)return;
+   if(!flHost){
+    if(!flLoad())return;
+    flHost=host;flHostKey=flIdentity;
+    flHost.addEventListener(MouseEvent.CLICK,flClickCard,true,99);
+    flHost.addEventListener("rightClick",flClickCard,true,99);
+    flBar=new Sprite();flBar.name="FlashLiteCollectionBar";flHost.addChild(flBar);flDrawBar();
+   }
+   var pt:Point=host.globalToLocal(new Point(14,10));
+   flBar.x=Math.max(14,pt.x);flBar.y=Math.max(10,pt.y);
+   if(flPanel){flPanel.x=flBar.x;flPanel.y=flBar.y+32;}
+
+   if(flFiltering)flApplyFilter(false);
+  }
+  include "NinjaCollectionBatch.asinc"

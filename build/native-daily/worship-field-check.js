@@ -1,0 +1,10 @@
+ var r,c;
+ call('worship_team_0:0,4:3,5:6,6:1');m.fixture('reset','worship_field_normal');
+ r=call('begin_worship_field');test('arena preset never silently reused for field',r.code==='missing_team');
+ call('worship_field_team_0:0,1:3,2:6,3:1');
+ r=await task('worship_field','worship_field_normal');c=m.fixture('worship_stats');test('field original match battle and mail notice',r.done&&c.matches===1&&c.ended===1&&r.message.indexOf('邮件')>=0);
+ r=await task('worship_field','worship_field_signup');c=m.fixture('worship_stats');test('field signup uses field views and commands',r.done&&c.signups===1&&c.matches===1);
+ r=await task('worship_field','worship_field_revive');c=m.fixture('worship_stats');test('field revival without discount costs 50 existing medicine',r.done&&c.revives===1&&m.fixture('worship_medicine')===30);
+ r=await task('worship_field','worship_field_discount');test('field guild discount costs 40 existing medicine',r.done&&m.fixture('worship_stats').revives===1&&m.fixture('worship_medicine')===40);
+ r=await task('worship_field','worship_field_fallback_3');c=m.fixture('worship_stats');test('field fallback uses field formation and living main',r.done&&c.matches===1&&c.revives===0&&c.lineup.length===3&&c.lineup.some(a=>a.sequence===0));
+ call('stop');m.fixture('reset','worship_field_normal');m.fixture('worship_open');r=call('worship_field_roster');test('field roster reads its own panel',r.code==='ok'&&r.team.length===4);r=call('worship_roster');test('arena capture cannot read field panel',r.code==='roster_unavailable');

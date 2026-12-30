@@ -1,0 +1,11 @@
+Local x64 trial runtime: Clean Flash 34.0.0.376, x64 PPAPI Release.
+Community-modified build, copied unchanged from the previously downloaded archive.
+Publisher: darktohka / clean-flash-builds
+Release: https://github.com/darktohka/clean-flash-builds/releases/tag/v1.54
+Archive: https://github.com/darktohka/clean-flash-builds/releases/download/v1.54/ChineseFlash-Patched-Win-34.0.0.376.7z
+Archive SHA256: 19a8d1036110af024dc877ca96a9184835c3e944fb14ca8d509662f00bf1bd31
+Member: flash64/pepflashplayer64_34_0_0_376.dll
+DLL SHA256: cb91e4589f0a854dd0f23a21d6feee623a857a1dee112b8cb5e5a7c9be0af6f2
+Size: 16091624 bytes
+Only the release plugin and its manifest are used. No debug plugin, installer or updater is launched.
+The community archive does not establish redistribution rights for the proprietary Flash component.

@@ -1,0 +1,14 @@
+﻿64 位试验版组件来源
+
+CEF / Chromium：官方 CEF 78.3.9+gc7345f2+chromium-78.0.3904.108 Windows x64 minimal。
+来源：https://cef-builds.spotifycdn.com/index.html
+对应许可证及说明：CEF78-x64-LICENSE.txt、CEF78-x64-README.txt。
+本试验版不使用 360 定制 CEF 运行库。
+
+Flash：Clean Flash 34.0.0.376，64 位 PPAPI Release。
+来源：本机已下载的 CleanFlash-34.0.0.376.7z，详见 CleanFlash-SOURCE.txt。
+仅原样复制 DLL；没有运行安装器、补丁器、更新器，也没有注册系统插件。
+Flash 是第三方闭源组件，社区归档的可获取性不等于获得重新分发许可；本包仍为试验版，组件来源记录不代替第三方许可。
+
+FlashLite 自有界面、账号隔离、倍速、音量和键鼠工具保存在 src。
+tests/clock-demo.swf 为本项目的测试动画。漫画与角色图片来源沿用原版记录。

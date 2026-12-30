@@ -1,0 +1,200 @@
+  // Only a click followed by an explicit confirmation can start this queue.
+  // Sweeping requires explicit per-run consent plus two read-only quota checks.
+  public static function collectionBusy():Boolean{return flBatch!=null;}
+  public static function collectionStatus(op:String):Object {
+   var pausing:Boolean=op=="stop",reading:Boolean=op=="read";
+   if(pausing)flFinishBatch("已停止，等待当前操作结算");
+   var c:String=reading||pausing?"ok":op=="party_12"?"finish_busy":
+    (op.indexOf("party_11")==0||op=="party_13"||op=="party_15")?"prepare_busy":"already_running";
+   return {version:1,code:c,running:!pausing,done:false,task:"ninja_collection",phase:pausing?"stopped":"manual",
+           message:pausing?"已停止手动培养":"正在手动培养忍者，请稍后重试"};
+  }
+  private static function flQuotaDone(rows:Object,books:Boolean):Boolean {
+   if(!rows||!rows.length)return false;
+   var seen:Object={},n:int=0,unlocked:int=0;
+   for each(var row:Object in rows){
+    if(!row||!row.id||seen[row.id])return false;
+    seen[row.id]=true;
+    if(books&&row.id!=4502&&row.id!=4504)continue;
+    n++;
+    if(!books){
+     if(!("unlocked" in row)||row.unlocked==null)return false;
+     if(!row.unlocked)continue;
+    }
+    if(!(row.passUpperCount>0)||row.passCount!==row.passUpperCount)return false;
+    unlocked++;
+   }
+   return books?n==2:n==3&&unlocked>0;
+  }
+  private static function flQuota(books:Boolean):void {
+   var c:Class=cls("dungeon.command.RequestDungeonListCommand"),q:Object=new c(books?3:8);
+   q.treasureFlag=books;flNote(books?"确认两个困难宝库剩余次数…":"确认无限幻象剩余次数…");
+   flRequest(q,books?"books":"illusion");
+  }
+  private static function flBeginSweep():void {
+   flReleaseRequest();
+   flBatch.phase="materials";flBatch.day=plentyGameDay();
+   task="awake_materials";running=true;done=false;owner=null;readInfo={};message=lastAction=blocked="";
+   lastStep=new Date().time;awakeStart(true,flBatch.ids);
+  }
+  private static var flBatch:Object,flTrainingTicker:Timer;
+  private static function flReleaseRequest():void {
+   if(flBatch&&flBatch.cmd){
+    flBatch.cmd.removeEventListener("finish",flReceipt);
+    flBatch.cmd.removeEventListener("faild",flReceipt);
+    flBatch.cmd=null;
+   }
+  }
+  private static function flFinishBatch(msg:String):void {
+   if(flTrainingTicker){
+    flTrainingTicker.stop();flTrainingTicker.removeEventListener(TimerEvent.TIMER,flBatchStep);flTrainingTicker=null;
+   }
+   var updates:int=flBatch?flBatch.updates:0;
+   if(flBatch&&flBatch.phase=="materials"){
+    if(running&&task=="awake_materials")stop(msg);
+    updates=awakeUpgrades;awakeScope=null;
+   }
+   flSpend=false;
+   flReleaseRequest();flBatch=null;flPrompt="";
+   flDraw(msg);
+   if(updates&&flHost&&flHost.stage&&"updateNinjaStoreData" in flHost){
+    try{Object(flHost).updateNinjaStoreData();}catch(refreshError:*){}
+   }
+  }
+  private static function flReceipt(e:Event):void {
+   if(flBatch&&flBatch.cmd===e.currentTarget){flBatch.ready=true;flBatch.failed=e.type=="faild";}
+  }
+  private static function flRequest(cmd:Object,next:String):void {
+   flReleaseRequest();
+   flBatch.cmd=cmd;flBatch.phase=next;flBatch.ready=false;flBatch.failed=false;flBatch.sent=new Date().time;
+   cmd.addEventListener("finish",flReceipt);cmd.addEventListener("faild",flReceipt);cmd.call();
+  }
+  private static function flMayTrain():Boolean {
+   var own:Boolean=flBatch&&flBatch.phase=="materials"&&task=="awake_materials";
+   if(!flCurrent()||!flPanel||!flPanel.stage||(running&&!own)||partyCmd||partyPhase=="accept_ui"||
+      partyPhase=="formation_wait"||!cls("flashlite.DailyBridge")["collectionAllowed"]())return false;
+   var fight:Object=model("battleStart");
+   return fight&&!fight.isFighting;
+  }
+  private static function flStartBatch(mode:String):void {
+   if(flBatch||!flMayTrain()){flDraw("正在战斗或执行任务，请稍后再试");return;}
+   if(flFiltering&&!flAny(flGroup().ids)){flDraw("当前分组为空");return;}
+   if(mode=="train"&&!flPrefs.order.some(function(name:String,...rest):Boolean{return FL_STATS.indexOf(name)<5;})){
+    flDraw("请先选择至少一种可修行的属性");return;
+   }
+   if(flPrefs.order.length&&!flReadAttrs()){flDraw("未读到收集属性，请打开忍者培养页后重试");return;}
+   flBatch={mode:mode,ids:flFiltering?flGroup().ids:null,order:flPrefs.order.concat(),updates:0,roster:[],idx:0};
+   flDraw("核对忍者列表…");
+   flTrainingTicker=new Timer(240);flTrainingTicker.addEventListener(TimerEvent.TIMER,flBatchStep);flTrainingTicker.start();
+   if(mode=="awaken"&&flSpend){
+    if(find(AWAKE_RAID)){flFinishBatch("已有扫荡窗口，请先处理");return;}
+    flBatch.day=plentyGameDay();flQuota(false);
+   }else flReadRoster();
+  }
+  private static function flReadRoster():void {
+   var c:Class=cls("ninja.command.RequestStrengthenListCommand");flRequest(new c(),"roster");
+  }
+  private static function flBuildPlan(list:Object):Array {
+   var rows:Array=[],b:Object=flBatch;
+   for each(var n:Object in list){
+    if(!n||!n.hasNinja||!uint(n.id)||!int(n.sequence)||(b.ids&&!b.ids[n.id]))continue;
+    var stats:Array=flPracticeStats(n.id,b.order,flAttributes);
+    if(b.mode=="train"?!stats.length:!flAwakeReady(n))continue;
+    rows.push({id:n.id,seq:n.sequence,tier:n.levelUpgrade,stats:stats,rank:flRank(n.id,b.order,flAttributes)});
+   }
+   rows.sortOn(["rank","seq"],[Array.NUMERIC,Array.NUMERIC]);
+   return rows;
+  }
+  private static function flNextDetail():void {
+   var b:Object=flBatch;
+   if(b.idx>=b.roster.length){flFinishBatch("修行结束，已核对 "+b.idx+" 名，确认提升 "+b.updates+" 次");return;}
+   var c:Class=cls("ninja.command.RequestNinjaDetailCommand");
+   flNote("修行 "+(int(b.idx)+1)+" / "+b.roster.length+"，已确认 "+b.updates+" 次提升");
+   flRequest(new c([b.roster[b.idx].seq]),"detail");
+  }
+  private static function flTrainOne(cmd:Object):void {
+   var b:Object=flBatch,row:Object=b.roster[b.idx];
+   var n:Object=cmd.ninjaInfos&&cmd.ninjaInfos.length==1?cmd.ninjaInfos[0]:null;
+   if(!n||n.sequence!=row.seq||n.id!=row.id||!n.propertyStrengthenInfoList||!(cmd.xiuxingNum>=0)){
+    flFinishBatch("忍者详情或修行符数量无法核对，停止");return;
+   }
+   var info:Object=n.propertyStrengthenInfoList;
+   if(b.verify){
+    if(!info[b.verify.field]||!(info[b.verify.field].level>b.verify.level)){
+     flFinishBatch("修行等级未确认，不再重复操作");return;
+    }
+    b.updates++;b.verify=null;
+   }
+   while(row.stats.length){
+    var index:int=row.stats.shift(),field:String=FL_FIELDS[index],p:Object=info[field];
+    if(!p){flFinishBatch("修行属性缺失，已停止");return;}
+    if(!flCanTrain(p,int(n.level),int(cmd.xiuxingNum)))continue;
+    var clsEnum:Class=cls("serverProto.ninjaSystem.ProtoStrengthenPropertyType");
+    var enumValue:Object=clsEnum["PROTO_STRENGTHEN_PROPERTY_TYPE_"+FL_TYPES[index]];
+    if(enumValue==null){flFinishBatch("修行属性未适配");return;}
+    var c:Class=cls(P+"ninja.command.RequestStrengthenPropertyCommand"),req:Object=new c();
+    req.ninjaSeq=row.seq;req.type=enumValue;req.oneKey=1;
+    b.verify={field:field,level:p.level};flRequest(req,"train");return;
+   }
+   if(!cmd.xiuxingNum){flFinishBatch("修行符已用完，确认提升 "+b.updates+" 次");return;}
+   b.idx++;flNextDetail();
+  }
+  private static function flBatchStep(e:TimerEvent=null):void {
+   var b:Object=flBatch;if(!b)return;
+   try{
+    if(!flMayTrain()){flFinishBatch("角色或任务状态已变化，未发起后续操作");return;}
+    if(b.day&&b.day!=plentyGameDay()){flFinishBatch("日常次数已刷新，请重新核对优先任务");return;}
+    if(b.phase=="materials"){
+     if(!running||task!="awake_materials"){flFinishBatch(message||"已停止批量觉醒");return;}
+     var now:Number=new Date().time;
+     if(now-lastStep>10000||now-entered>60000){flFinishBatch("等待觉醒或扫荡超时，未重复提交");return;}
+     lastStep=now;awakeStep();b.updates=awakeUpgrades;
+     if(!running)flFinishBatch(message);
+     else flNote(lastAction+"，已扫荡 "+awakeRuns+" 次");
+     return;
+    }
+    if(!b.ready){
+     if(new Date().time-b.sent>15000)flFinishBatch("等待游戏回执超时，停止并保留当前操作");
+     return;
+    }
+    var cmd:Object=b.cmd,c:Class;
+    if(b.failed||("errorCode" in cmd&&cmd.errorCode)||("ecode" in cmd&&cmd.ecode)){
+     flFinishBatch("操作未确认，停止。已确认 "+b.updates+" 次");return;
+    }
+    if(b.phase=="illusion"||b.phase=="books"){
+     var books:Boolean=b.phase=="books";
+     if(!cmd.dungeons||!flQuotaDone(cmd.dungeons[books?3:8],books)){
+      flFinishBatch((books?"困难宝库":"无限幻象")+"还有次数或未确认，本次未消耗体力");return;
+     }
+     if(books)flBeginSweep();else flQuota(true);return;
+    }
+    if(b.phase=="roster"||b.phase=="fill"){
+     if(!cmd.allNinjaInfo){flFinishBatch("角色忍者列表未加载");return;}
+     if(b.phase=="roster"&&b.mode=="awaken"){
+      c=cls("ninja.command.RequestFillAwakenCommand");var fill:Object=new c();
+      fill.allNinjaInfo=cmd.allNinjaInfo;flRequest(fill,"fill");return;
+     }
+     b.roster=flBuildPlan(cmd.allNinjaInfo);
+     if(b.mode=="train"){flNextDetail();return;}
+     if(!b.roster.length){flFinishBatch("现有材料可用的觉醒已处理，确认 "+b.updates+" 次");return;}
+     var target:Object=b.roster[0];
+     if(b.tiers&&target.seq in b.tiers&&target.tier<b.tiers[target.seq]){
+      flFinishBatch("觉醒清单尚未更新，不再重复操作");return;
+     }
+     c=cls(P+"ninja.command.AwakenNinjaCommand");
+     flNote("正在觉醒 "+target.id+"，已确认 "+b.updates+" 次");
+     flRequest(new c(target.seq),"upgrade");return;
+    }
+    if(b.phase=="upgrade"){
+     var receipt:Object=cmd.ninja,expected:Object=b.roster[0];
+     if(!receipt||receipt.sequence!=expected.seq||receipt.id!=expected.id||!(receipt.levelUpgrade>expected.tier)){
+      flFinishBatch("觉醒未确认，请核对现有材料");return;
+     }
+     if(!b.tiers)b.tiers={};b.tiers[expected.seq]=receipt.levelUpgrade;
+     b.updates++;flReadRoster();return;
+    }
+    if(b.phase=="train"){flNextDetail();return;}
+    if(b.phase=="detail"){flTrainOne(cmd);return;}
+    flFinishBatch("未知的培养阶段，已停止");
+   }catch(err:*){flFinishBatch("已停止："+String(err).substr(0,50));}
+  }

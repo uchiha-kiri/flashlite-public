@@ -1,0 +1,116 @@
+  // Both shortcuts use the arena's own skinned controls and tooltip service.
+  private static var arenaButtonHost:DisplayObjectContainer,arenaButtonTimer:Timer,arenaButtonPending:Number=0;
+  private static var arenaControls:Array=[];
+  private static function addArenaControl(anchor:DisplayObject,id:String,click:Function):void {
+   var typeName:String="naruto.component.controls.ButtonNormalBlue",skin:Class;
+   try{skin=cls(typeName);}catch(missing:*){skin=arenaButtonHost.loaderInfo.applicationDomain.getDefinition(typeName) as Class;}
+   var btn:Object=new skin();
+   arenaControls.push({btn:btn,anchor:anchor,click:click,label:"",tip:"",fit:null});
+   btn.name=id;
+   btn.addEventListener(MouseEvent.CLICK,click);
+   arenaButtonHost.addChild(btn as DisplayObject);
+  }
+  private static function arenaControlState(slot:Object,label:String,enabled:Boolean,tip:String):void {
+   var btn:Object=slot.btn;
+   if(slot.label!=label){btn.label=label;slot.label=label;}
+   if(btn.enabled!=enabled)btn.enabled=enabled;
+   if(slot.tip!=tip){
+    try{
+     var tips:Object=cls(P+"ui.tips.TipsManager")["singleton"];
+     if(slot.tip)tips.unbinding(btn);
+     tips.binding(btn,tip);slot.tip=tip;
+    }catch(ignore:*){}
+   }
+  }
+  private static function restoreArenaAnchor(slot:Object):void {
+   // Never undo the game's own horizontal repositioning on resize.
+   var old:Object=slot.fit,anchor:DisplayObject=slot.anchor;
+   if(!old)return;
+   if(anchor.x==old.fittedX)anchor.x=old.x;
+   anchor.scaleX=old.sx;anchor.scaleY=old.sy;
+   slot.fit=null;
+  }
+  private static function releaseArenaButton():void {
+   if(arenaButtonHost&&arenaButtonHost.stage)arenaButtonHost.stage.removeEventListener(Event.RESIZE,arenaResize);
+   for each(var slot:Object in arenaControls){
+    var btn:Object=slot.btn;
+    restoreArenaAnchor(slot);
+    btn.removeEventListener(MouseEvent.CLICK,slot.click);
+    try{if(slot.tip)cls(P+"ui.tips.TipsManager")["singleton"].unbinding(btn);}catch(ignore:*){}
+    if(btn.parent)btn.parent.removeChild(btn);
+    try{btn.dispose();}catch(disposed:*){}
+   }
+   arenaControls=[];arenaButtonHost=null;
+  }
+  private static function arenaResize(e:Event):void {
+   if(arenaButtonHost&&arenaButtonHost.stage)try{layoutArenaControls();}catch(ignore:*){}
+  }
+  private static function arenaControlBounds(slot:Object):Rectangle {
+   var mc:Object=slot.anchor,hit:DisplayObject=mc==arenaControls[0].anchor?mc.pkbtn:mc.restPKBtn;
+   var box:Rectangle=hit?hit.getBounds(arenaButtonHost):null;
+   return !box||box.isEmpty()?mc.getBounds(arenaButtonHost):box;
+  }
+  private static function layoutArenaControls():void {
+   var ui:DisplayObjectContainer=arenaButtonHost,slot:Object;
+   var bottom:Number=ui.globalToLocal(new Point(0,ui.stage.stageHeight)).y-2;
+   var row:Number=0,top:Number=Number.MAX_VALUE;
+   for each(slot in arenaControls){
+    restoreArenaAnchor(slot);
+    var box:Rectangle=arenaControlBounds(slot);
+    row=Math.max(row,box.bottom);top=Math.min(top,box.top);
+   }
+   // Normal windows keep the original fight buttons at 100%. Fit both rows
+   // into the available space below the notice on short stages only.
+   var gap:int=bottom-row>=41?7:3,h:int=Math.min(34,Math.max(26,int(bottom-row-gap)));
+   // If even the smallest two-row layout would be clipped, put the native
+   // shortcut next to its fight control, inside that pair's 195px column.
+   var inlinePair:Boolean=bottom-top < (row-top)*.5+gap+25;
+   if(inlinePair)h=30;
+   else if(bottom-top < (row-top)*.5+gap+27)h=24;
+   var w:int=inlinePair?92:126;
+   if(row+gap+h>bottom){
+    var ratio:Number=inlinePair ? .5 : Math.max(.5,(bottom-top-h-gap-1)/Math.max(1,row-top));
+    row=0;
+    for each(slot in arenaControls){
+     var anchor:DisplayObject=slot.anchor;
+     slot.fit={x:anchor.x,sx:anchor.scaleX,sy:anchor.scaleY};
+     box=arenaControlBounds(slot);
+     anchor.scaleX*=ratio;anchor.scaleY*=ratio;
+     var scaled:Rectangle=arenaControlBounds(slot);
+     anchor.x+=Math.round(box.x+box.width/2-scaled.x-scaled.width/2-(inlinePair?(w+6)/2:0));
+     slot.fit.fittedX=anchor.x;
+     row=Math.max(row,scaled.bottom);
+    }
+   }
+   for each(slot in arenaControls){
+    var b:Object=slot.btn;
+    box=arenaControlBounds(slot);
+    if(b.width!=w||b.height!=h)b.setSize(w,h);
+    b.validateAllNow();
+    b.x=inlinePair?Math.ceil(box.right+6):Math.round(box.x+(box.width-w)/2);
+    b.y=inlinePair?Math.round(box.y+(box.height-h)/2):Math.ceil(row+gap);
+   }
+  }
+  private static function paintArenaControls(ui:Object):void {
+   // The game tears down the entire display tree on battle entry. A stripped
+   // or detached skin must never be reused, even if MainView was cached.
+   var rebuild:Boolean=arenaButtonHost!==ui||arenaControls.length!=2;
+   for each(var slot:Object in arenaControls)if(slot.btn.parent!==ui||!slot.btn.numChildren||slot.anchor.parent!==ui)rebuild=true;
+   if(rebuild){
+    releaseArenaButton();
+    arenaButtonHost=DisplayObjectContainer(ui);
+    addArenaControl(ui.pk_mc,"FlashLiteArenaRank",arenaButtonClick);
+    addArenaControl(ui.restPK_mc,"FlashLiteArenaFirst",firstClick);
+    arenaButtonHost.stage.addEventListener(Event.RESIZE,arenaResize,false,-1,true);
+   }
+   var rank:Boolean=running&&task=="arena_rank",first:Boolean=firstRunning();
+   var pending:Boolean=new Date().time-arenaButtonPending<2000;
+   arenaControlState(arenaControls[0],rank?"停止冲六道":pending?"通知助手中":"自动冲六道",
+     !running||rank,rank?"点击或按 F8 停止冲六道":"通过日常助手使用当前账号的竞技场预设队伍，达到六道后停止");
+   var count:String=first&&readInfo&&readInfo.firstRemaining!=null?" · 剩 "+readInfo.firstRemaining+" 人":"";
+   var label:String=!first?"首胜轮换":arenaFirst&&arenaFirst.restoring?"恢复阵容中":firstStop?"停止中":"停止轮换";
+   arenaControlState(arenaControls[1],label,!running||first&&!firstStop,
+     first?"休闲赛 · 已战 "+battles+" 场"+count+" · F8 停止\n"+(arenaFirst&&arenaFirst.names?arenaFirst.names:lastAction):
+       "第 1 个行动放带队忍者，第 2 个行动放主角，后两位可留空\n休闲赛落败换搭档，同系可三人上阵，结束恢复原阵容");
+   layoutArenaControls();
+  }

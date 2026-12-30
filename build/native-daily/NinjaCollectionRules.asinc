@@ -1,0 +1,107 @@
+  // Collection settings use the same per-character identity as the daily receipts.
+  // Names are display text only. Array indices and numeric ids are the only keys.
+  private static const FL_STATS:Array=["生命","体术","防御","忍术","抗性","先攻"];
+  private static const FL_FIELDS:Array=["life","attack","defense","ninjaAttack","ninjaDefense"];
+  private static const FL_TYPES:Array=["HP","ATTACK","DEFENSE","NINJA_ATTACK","NINJA_DEFENSE"];
+  private static var flIdentity:String="",flPrefs:Object,flFile:SharedObject,flAttributes:Object;
+  private static function flKey(u:Object):String {
+   if(!u||!uint(u.uin)||!uint(u.svrId)||!("role" in u)||u.role==null||!isFinite(Number(u.role)))return "";
+   return "FlashLiteCollectionV1_"+uint(u.uin)+"_"+uint(u.svrId)+"_"+uint(u.role);
+  }
+  private static function flNormalize(raw:Object):Object {
+   var prefs:Object={groups:[{title:"收藏",ids:{}}],selected:0,reserve:0,order:[],sweep:true};
+   if(!raw)return prefs;
+   if(raw.order is Array)for each(var stat:* in raw.order)
+    if(FL_STATS.indexOf(stat)>=0&&prefs.order.indexOf(stat)<0)prefs.order.push(stat);
+   if(raw.reserve>=0&&raw.reserve<=9999)prefs.reserve=int(raw.reserve);
+   if(raw.sweep===false)prefs.sweep=false;
+   if(raw.groups is Array)for(var i:int=0;i<raw.groups.length&&i<24;i++){
+    var src:Object=raw.groups[i];if(!src||!(src.title is String)||!src.title.length)continue;
+    var g:Object=i?{title:src.title.substr(0,10),ids:{}}:prefs.groups[0];
+    if(src.ids)for(var id:String in src.ids)if(/^[1-9][0-9]{0,9}$/.test(id)&&src.ids[id]===true)g.ids[id]=true;
+    if(i)prefs.groups.push(g);
+   }
+   if(raw.selected>=0&&raw.selected<prefs.groups.length)prefs.selected=int(raw.selected);
+   return prefs;
+  }
+  private static function flLoad():Boolean {
+   var key:String=flKey(cls("base.ApplicationData")["singleton"].selfInfo);
+   if(key==flIdentity&&flPrefs)return true;
+   flIdentity="";flFile=null;flPrefs=null;flAttributes=null;
+   if(!key)return false;
+   flFile=SharedObject.getLocal(key);
+   flPrefs=flNormalize(flFile.data.collection);
+   flIdentity=key;return true;
+  }
+  private static function flSave():Boolean {
+   if(!flFile||!flIdentity||flIdentity!=flKey(cls("base.ApplicationData")["singleton"].selfInfo))return false;
+   try{
+    flFile.data.collection=flNormalize(flPrefs);
+    return flFile.flush()=="flushed";
+   }catch(writeError:*){return false;}
+  }
+  private static function flAttrIndex(source:Object):Object {
+   var result:Object={};
+   for each(var rec:Object in source)if(rec&&uint(rec.ninjaId)){
+    var names:Array=[];
+    for(var i:int=0;i<2;i++){
+     var key:String=rec.getAttributeName(i);
+     if(FL_STATS.indexOf(key)>=0&&names.indexOf(key)<0)names.push(key);
+    }
+    if(names.length)result[uint(rec.ninjaId)]=names;
+   }
+   return result;
+  }
+  private static function flReadAttrs():Object {
+   if(flAttributes)return flAttributes;
+   var table:Object=null,idx:Object=null;
+   try {
+    table=cls(P+"ninja.view.pages.strengthen.components.starUpgrade.StarUpgradePanelView")["upgradeStarAttributeDic"];
+    if(table)idx=flAttrIndex(table);
+    if(!idx||!flAny(idx)){
+     // The native panel drops the dictionary when it closes. Reparse a copy of
+     // the loaded configuration only, without seeking the game's ByteArray.
+     var bytes:Object=facade().getPluginManager().getPluginResource(cls("def.PluginDef")["NINJA"])["plugin.ninja.UpgradeStarAttributeCFG"];
+     if(!bytes||!bytes.length)return null;
+     var ba:Class=cls("flash.utils.ByteArray"),copy:Object=new ba();
+     copy.endian=bytes.endian;copy.writeBytes(bytes,0,bytes.length);copy.position=0;
+     var rows:Object=cls("cfgData.CFGDataLibs")["parseData"](copy,cls("cfgData.CFGDataEnum")["ENUM_UpgradeStarAttributeCFG"]);
+     var parser:Class=cls(P+"ninja.model.data.UpgradeStarAttributeInfo");
+     table=[];
+     for each(var row:Object in rows){var attr:Object=new parser();attr.parse(row);table.push(attr);}
+     idx=flAttrIndex(table);
+    }
+    if(flAny(idx))flAttributes=idx;
+   }catch(unavailable:*){}
+   return flAttributes;
+  }
+  private static function flAny(o:Object):Boolean {
+   if(o)for(var key:String in o)return true;
+   return false;
+  }
+  private static function flRank(id:uint,order:Array,attrs:Object):int {
+   if(!order||!order.length||!attrs)return 0;
+   var names:Array=attrs[id] as Array;
+   if(names)for(var i:int=0;i<order.length;i++)if(names.indexOf(order[i])>=0)return i;
+   return order.length;
+  }
+  private static function flPracticeStats(id:uint,order:Array,attrs:Object):Array {
+   var picked:Array=[],names:Array=attrs?attrs[id] as Array:null;
+   if(names&&order)for each(var name:String in order){
+    var i:int=FL_STATS.indexOf(name);
+    if(i>=0&&i<FL_FIELDS.length&&names.indexOf(name)>=0)picked.push(i);
+   }
+   return picked;
+  }
+  private static function flCanTrain(p:Object,level:int,count:int):Boolean {
+   return p&&level>=p.needNinjaLevel&&p.level>=0&&p.level<p.maxLevel&&
+          (p.currentBuff>0||p.nextBuff>0)&&p.needItemNum>0&&count>=p.needItemNum;
+  }
+  private static function flCanSweep(hp:int,cost:int,reserve:int):Boolean {
+   return hp>=60&&cost>0&&reserve>=0&&hp-cost>=reserve;
+  }
+  private static function flAwakeReady(n:Object):Boolean {
+   if(!n||!n.hasNinja||!n.awaken||!n.awaken.itemInfoList||n.levelUpgrade>=n.awaken.max_awake_level||n.level<n.awaken.need_level)return false;
+   for each(var item:Object in n.awaken.itemInfoList)if(!item||!(item.hasNum>=item.needNum))return false;
+   return true;
+  }

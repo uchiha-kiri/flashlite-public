@@ -1,0 +1,89 @@
+  private static var commissionPeers:Object,commissionFriends:Object,commissionSent:Object,commissionInfo:Object;
+  private static var commissionRewardReplies:int=0,commissionCount:int=0;
+  private static const COMMISSION_CMD:String=P+"home.command.";
+  public static function commissionIdentity():Object {
+   var u:Object=cls("base.ApplicationData")["singleton"].selfInfo;
+   if(!u||!u.uin||!u.svrId)return {code:"unavailable"};
+   return {code:"ok",uin:u.uin,role:u.role,server:u.svrId};
+  }
+  private static function commissionQuery():void {
+   var c:Class=cls(COMMISSION_CMD+"RequestDispatchFriendInfosCommand");
+   groupRequest(new c(),"commission_info");lastAction="核对受命所委托和可领奖励";
+  }
+  private static function commissionFriend():Object {
+   var best:Object,own:Boolean=false;
+   for each(var f:Object in commissionFriends){
+    if(!f||!f.playerKey||!f.name)continue;
+    var busy:Boolean=false;
+    for each(var row:Object in commissionInfo.dispatchFriendInfoList){
+     if(row.status==1&&row.friendKey&&row.friendKey.uin==f.playerKey.uin&&row.friendKey.svrId==f.playerKey.svrId){busy=true;break;}
+    }
+    if(busy)continue;
+    var preferred:Boolean=commissionPeers[f.playerKey.uin+":"+f.playerKey.svrId]===true;
+    if(!best||(preferred&&!own)||(preferred==own&&f.level>best.level)){best=f;own=preferred;}
+   }
+   return best;
+  }
+  public static function commissionInput(input:String):Object {
+   if(!running||task!="commission"||phase!="commission_review")return {code:"commission_state_changed"};
+   var a:Array=input.split(":"),c:Class,row:Object;
+   if(a[0]=="1"&&a.length==4){commissionPeers[a[1]+":"+a[3]]=true;return state("ok");}
+   if(a[0]=="2"&&a.length==3){
+    for each(row in commissionInfo.dispatchFriendInfoList){
+     if(row.status==2&&String(row.taskIndex)==a[1]&&String(row.taskId)==a[2]){
+      c=cls(COMMISSION_CMD+"RequestDispatchFriendAwardCommand");
+      groupRequest(new c(row.taskIndex),"commission_reward");lastAction="领取已完成的委托奖励";return state("ok");
+     }
+    }
+   }else if(input=="3"&&commissionInfo.remainAwardCount>0){
+    for each(var gift:Object in commissionInfo.beDispatchedInfoList)if(!gift.gained){
+     c=cls(COMMISSION_CMD+"ReqeustGetBeDispatchedAwardCommand");
+     groupRequest(new c(1,0,gift.money),"commission_reward");lastAction="一键领取受指派奖励";return state("ok");
+    }
+   }else if(input=="4"){
+    commissionQuery();return state("ok");
+   }else if(input=="0"){
+    for each(row in commissionInfo.dispatchFriendInfoList)if(row.status==0){
+     var friend:Object=commissionFriend();
+     if(!friend){readInfo.retryReason="没有可受指派的好友";readInfo.commissionPending=true;stop("仍有空闲委托，暂无可指派好友",true);return state("ok");}
+     var id:String=row.taskIndex+":"+row.taskId;
+     if(commissionSent[id]){stop("上次指派尚未反映在委托状态，等待重新核对");return state("ok");}
+     commissionSent[id]=true;
+     c=cls(COMMISSION_CMD+"RequestDispatchFriendCommand");
+     groupRequest(new c(row.taskIndex,friend.name,friend.playerKey),"commission_dispatch");
+     lastAction="指派委托给 "+friend.name+(commissionPeers[friend.playerKey.uin+":"+friend.playerKey.svrId]?"（已打开账号）":"（好友）");return state("ok");
+    }
+    stop("受命所今日指派和奖励清理已完成",true);return state("ok");
+   }
+   return {code:"commission_state_changed"};
+  }
+  private static function commissionStep():void {
+   var c:Class;
+   if(phase=="commission_home"){
+    if(!homeScene()||homeNinjas()==null)return;
+    c=cls("friend.command.RequestFriendListCommand");groupRequest(new c(),"commission_friends");return;
+   }
+   if(phase=="commission_review")return;
+   if(!groupReady)return;
+   if(groupFailed||("errorCode" in groupCmd&&groupCmd.errorCode)){stop("受命所操作未获游戏确认："+phase);return;}
+   if(phase=="commission_friends"){
+    commissionFriends=groupCmd.friendInfoList;
+    if(commissionFriends==null){stop("未取得好友列表");return;}
+    commissionQuery();return;
+   }
+   if(phase=="commission_reward"){commissionRewardReplies++;commissionQuery();return;}
+   if(phase=="commission_dispatch"){commissionCount++;commissionQuery();return;}
+   if(phase=="commission_info"){
+    commissionInfo=groupCmd;
+    if(commissionInfo.dispatchFriendInfoList==null){stop("受命所列表尚未加载");return;}
+    var offers:Array=[],inbox:Boolean=false;
+    for each(var row:Object in commissionInfo.dispatchFriendInfoList){
+     if(row.status==2)offers.push(row.taskIndex+":"+row.taskId);
+     else if(row.status!=0&&row.status!=1&&row.status!=3){stop("未知委托状态，待核对");return;}
+    }
+    for each(var gift:Object in commissionInfo.beDispatchedInfoList)if(!gift.gained)inbox=true;
+    readInfo={offers:offers,inbox:inbox&&commissionInfo.remainAwardCount>0,remaining:commissionInfo.remainAwardCount,
+              rewardReplies:commissionRewardReplies,assigned:commissionCount};
+    go("commission_review");lastAction="先核对并领取当前可领奖励，再指派空闲委托";
+   }
+  }

@@ -1,0 +1,38 @@
+FlashLite 日常任务试用版 — 来源记录
+
+参考项目：https://github.com/L-mxing/Hokage-OL-automation-script
+参考提交：dc49378（本地检出的提交短 SHA）
+使用内容：image/ 下的按钮识别图片、quiz_db.json 题目资料；日常流程参考。
+common/close.png 从该项目 screenshots/BM_full_notfull.png 的关闭按钮提取。
+该检出版本未找到 LICENSE，不宣称这些资源属于 FlashLite 或获得开放许可。
+本版按用户要求随便携包附带日常任务模块；保留来源记录，不表示获得额外授权。
+游戏图片和文字仍归原权利方。
+
+本地新编写：任务调度、安全停止、账号绑定、识别接口、Win32 桥接和用户界面。
+2026-10-28 新增 BM_05_onekey_synthesis、BM_06_summon_current、BM_07_exchange、
+BM_08_store、BM_09_occupied_label：直接从用户本机 21:45 八门诊断截图提取，
+仅保留对应按钮或标签的像素；原始位置见 image/BM/captured-targets.json。
+完整诊断截图（含角色／聊天信息）未加入程序素材。
+2026-10-29 新增 SP/ 时空间入口、页面关闭定位点、兑换入口、兑换标题和确认
+按钮，及 market/ 黑市入口、两张共用蓝药水图标，均裁自用户本轮提供的截图。
+只保留 UI 小图，排除标注箭头；来源裁剪坐标见 image/SP/provenance.json。
+完整参考截图仅留在本机 build/regression 供离线检查，不加入程序素材。
+同日新增 SP/entrance_core.png，为原入口模板的中心裁片；裁剪位置同样记在
+image/SP/provenance.json。仅用本机失败截图做回归验证，未加入完整截图。
+同日新增 SP/confirm_frame.png，为用户确认框截图的左上角边框，用于定位后
+按固定偏移点击“是”；未使用生成图片。原图位置同样记录在 provenance.json。
+2026-10-29 新增 SC/panel_mark、score_label、collect、panel_close、reset_available_full，
+裁自用户本机 failure-20261029-202508-175542-f76003 的生存演习诊断截图。
+只保存界面小图，位置见 image/SC/captured-targets.json；完整参考画面仅在
+build/regression/survival 中用于离线验证，不随助手发布。
+同日新增 BM_10_auto_sell_off 和 BM_12_auto_sell_label，来自用户 22:26 的
+失败截图；BM_11_auto_sell_on 来自上述参考项目的 screenshots/BM_full_notfull.png。
+分别用于自动出售灰色查克拉的未勾选、已勾选及文字标签识别，来源和位置
+同样记录在 image/BM/captured-targets.json 中。
+依赖：Python、NumPy、OpenCV、Pillow、RapidOCR、ONNX Runtime、Tcl/Tk。
+版本见 src/automation/requirements.txt；冻结程序的第三方包许可证见运行目录
+THIRD_PARTY_LICENSES 文件夹。未复用该项目的 pyautogui 全桌面点击脚本。
+2026-10-30 新增 sweeps/ 忍者考试与无限幻象素材，裁自用户提供的四张截图，
+只保存入口、标题、卷轴和扫荡按钮的小图，避开用户的红圈／黄色标注。
+裁剪位置见 sweeps/provenance.json，完整截图仅在本机 build/regression/exam-illusion，
+不随便携包发布；流程和坐标映射为本地新编写。

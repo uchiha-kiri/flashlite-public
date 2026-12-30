@@ -1,0 +1,17 @@
+Shared host integration, 2026-10-31
+
+Bundled PPAPI C ABI declarations: Chromium 78.0.3904.108, ppapi/c headers.
+https://github.com/chromium/chromium/tree/78.0.3904.108/ppapi/c
+Copyright notices and BSD-style license references are retained in each header.
+Chromium license: https://chromium.googlesource.com/chromium/src/+/78.0.3904.108/LICENSE
+
+CEF 3904 external message pump reference (idle tick and reentrancy handling):
+https://github.com/chromiumembedded/cef/blob/3904/tests/shared/browser/main_message_loop_external_pump.cc
+https://github.com/chromiumembedded/cef/blob/3904/tests/shared/browser/main_message_loop_external_pump_win.cc
+Existing CEF license is included in CEF78-x64-LICENSE.txt.
+
+PPAPI ownership is discovered by an instance-local URLLoader request intercepted
+inside its CEF RequestContext. The reserved flashlite.invalid binding route never
+serves an external resource. Per-run nonce and same-executable process validation
+are required before binding the account's clock and audio ownership.
+No system files, other programs' imports, or machine-wide proxy settings are modified.

@@ -1,0 +1,97 @@
+  private static var fashionView:Object,search:TextField,filterButton:Sprite,finder:Sprite;
+  private static var candidates:Array,tagNames:Array,attrNames:Array;
+  private static var tagChoice:int,attrChoice:int,fashionPage:int;
+  private static var initialText:String;
+  private static function checkFashion(view:Object):void{
+   if(view===fashionView&&search&&search.stage)return;
+   if(search)search.removeEventListener(Event.CHANGE,queryChanged);
+   remove(filterButton);remove(finder);finder=null;filterButton=null;search=null;fashionView=null;candidates=null;
+   if(!view)return;
+   for(var i:int=0;i<view.numChildren;i++){
+    var ui:Object=view.getChildAt(i);
+    if("textFilterUI" in ui&&ui.textFilterUI)search=ui.textFilterUI.searchText as TextField;
+    if(search)break;
+   }
+   if(!search)return;
+   fashionView=view;initialText=search.text;
+   var box:Rectangle=search.getBounds(view);
+   filterButton=button("标签筛选",Math.max(4,box.x-96),Math.max(0,box.y-2),82,openFinder);
+   filterButton.name="__flFashionFilter";
+   view.addChild(filterButton);search.addEventListener(Event.CHANGE,queryChanged,false,0,true);
+  }
+  private static function queryChanged(e:Event):void{
+   if(finder){fashionPage=0;showFinder();}
+  }
+  private static function openFinder(e:MouseEvent):void{
+   e.stopPropagation();
+   if(finder){remove(finder);finder=null;return;}
+   try{
+    var model:Object=fashionView.model,defs:Class=lookup("ninja.conf.NinjaDefConfig");
+    var tags:Object={},attributes:Object={};
+    candidates=[];tagNames=["全部标签"];attrNames=["全部加成"];
+    tagChoice=attrChoice=fashionPage=0;
+    var strong:Boolean=shortName(fashionView)=="FashionStrongPage";
+    for each(var row:Object in model.dicToArr(fashionRows())){
+     if(!row||!row.name||(strong&&(!row.canStrong||!model.getProtoFashionInfo(row.id))))continue;
+     var item:Object={title:String(row.name),tags:[],attrs:[]};
+     for each(var prop:int in row.showPropertys)if(prop>0){
+      var tag:String=defs["getDefName"](defs["PROPERTY"],prop);
+      if(tag){item.tags.push(tag);if(!tags[tag]){tags[tag]=true;tagNames.push(tag);}}
+     }
+     for each(var id:int in row.infoTypes){
+      var attr:String=model.strArr[id];
+      if(attr){item.attrs.push(attr);if(!attributes[attr]){attributes[attr]=true;attrNames.push(attr);}}
+     }
+     candidates.push(item);
+    }
+    showFinder();
+   }catch(err:*){remove(finder);finder=null;}
+  }
+  private static function matching(rows:Array,needle:String,tag:String,attr:String):Array{
+   var hits:Array=[];
+   for each(var item:Object in rows){
+    if(needle&&item.title.indexOf(needle)<0||tag&&item.tags.indexOf(tag)<0||attr&&item.attrs.indexOf(attr)<0)continue;
+    hits.push(item);
+   }
+   return hits;
+  }
+  private static function showFinder():void{
+   remove(finder);finder=new Sprite();finder.name="__flFashionChoices";
+   shade(finder,376,326);
+   var needle:String=search.text.replace(/^\s+|\s+$/g,"");
+   if(needle==initialText&&/搜索|输入|查找|筛选/.test(needle))needle="";
+   var hits:Array=matching(candidates,needle,tagChoice?tagNames[tagChoice]:"",attrChoice?attrNames[attrChoice]:"");
+   var pages:int=Math.max(1,Math.ceil(hits.length/7));fashionPage=Math.min(fashionPage,pages-1);
+   finder.addChild(button("‹",12,12,26,chooseFilter,"t-"));
+   finder.addChild(button(tagNames[tagChoice]+" ›",41,12,116,chooseFilter,"t+",tagChoice>0));
+   finder.addChild(button("‹",167,12,26,chooseFilter,"a-"));
+   finder.addChild(button(attrNames[attrChoice]+" ›",196,12,96,chooseFilter,"a+",attrChoice>0));
+   finder.addChild(button("关闭",305,12,57,openFinder));
+   label(finder,"可叠加右侧名称搜索，点选结果定位到原列表",13,43,350,0xcadbe1,12);
+   for(var i:int=0;i<7;i++){
+    var index:int=fashionPage*7+i;
+    if(index>=hits.length)break;
+    var row:Object=hits[index],y:int=69+30*i;
+    finder.addChild(button(row.title,12,y,166,selectFashion,row.title));
+    label(finder,row.attrs.join(" · "),187,y+2,174,0xade5ce);
+   }
+   if(!hits.length)label(finder,"没有匹配时装",15,99,340,0xf1d6a1);
+   finder.addChild(button("上一页",12,286,78,chooseFilter,"p-"));
+   finder.addChild(button("下一页",284,286,78,chooseFilter,"p+"));
+   label(finder,"共 "+hits.length+" 件     "+(fashionPage+1)+" / "+pages,94,289,186,0xfce5af,13,true,22,"center");
+   finder.x=6;finder.y=38;fashionView.addChild(finder);
+  }
+  private static function chooseFilter(e:MouseEvent):void{
+   e.stopPropagation();var k:String=e.currentTarget.name,d:int=k.charAt(1)=="+"?1:-1;
+   if(k.charAt(0)=="p")fashionPage=Math.max(0,fashionPage+d);
+   else{
+    fashionPage=0;
+    if(k.charAt(0)=="t")tagChoice=(tagChoice+d+tagNames.length)%tagNames.length;
+    else attrChoice=(attrChoice+d+attrNames.length)%attrNames.length;
+   }
+   showFinder();
+  }
+  private static function selectFashion(e:MouseEvent):void{
+   e.stopPropagation();remove(finder);finder=null;
+   search.text=e.currentTarget.name;search.dispatchEvent(new Event(Event.CHANGE));
+  }

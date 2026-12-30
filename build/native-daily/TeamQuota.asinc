@@ -1,0 +1,49 @@
+  private static var teamQuotaModel:Object,teamQuotaReceipt:Object,teamQuotaOpened:Boolean;
+  private static function resetTeamQuota():void {
+   if(teamQuotaModel)teamQuotaModel.removeEventListener("update",teamQuotaEvent);
+   teamQuotaModel=null;teamQuotaReceipt=null;
+  }
+  private static function teamQuotaEvent(e:Event):void {
+   // setInfos emits this event after the reward counters from the list reply are written.
+   if(e.currentTarget!==teamQuotaModel||Object(e).key!="key_infos")return;
+   teamQuotaReceipt={daily:teamQuotaModel.todayRemains,weekly:teamQuotaModel.weekRemains,friendship:teamQuotaModel.remainsByFrand};
+  }
+  private static function requestTeamQuota(m:Object):void {
+   resetTeamQuota();teamQuotaModel=m;m.addEventListener("update",teamQuotaEvent);
+   // The public panel command constructs and dispatches its private list command.
+   command(OPEN.team);
+  }
+  private static function queryTeamQuota(start:Boolean,snapshot:Object):Object {
+   var panel:Object,m:Object;
+   if(start){
+    if(running||partyCmd||partyPhase=="accept_ui"||partyPhase=="formation_wait"||snapshot.fighting)
+     return {version:1,code:"already_running",message:"当前账号仍在执行任务或战斗"};
+    resetTeamQuota();
+    partyPhase="quota_wait";partyAt=new Date().time;
+    teamQuotaOpened=!find(PANELS.team);
+   }
+   var hub:Object=model("activityHub");
+   if(hub&&hub.itemDatas&&hub.itemDatas.length){
+    if(!hub.isDoingByActivityId(int(cls("hud.data.ActivityHubIdDef")["TEAM_DUNGEON"]))){
+     resetTeamQuota();partyPhase="done";snapshot.teamClosed=true;
+     return {version:1,code:"ok",done:true,info:snapshot};
+    }
+    m=model("dungeonTeam");
+    if(m&&m!==teamQuotaModel){
+     requestTeamQuota(m);
+    }else if(!m&&partyPhase=="quota_wait"){
+     partyPhase="quota_load";command(OPEN.team);
+    }
+   }
+   if(teamQuotaReceipt){
+    snapshot.daily=teamQuotaReceipt.daily;snapshot.weekly=teamQuotaReceipt.weekly;snapshot.friendship=teamQuotaReceipt.friendship;
+    resetTeamQuota();partyPhase="done";
+    if(teamQuotaOpened){panel=find(PANELS.team);if(panel)panel.close();}
+    return {version:1,code:"ok",done:true,info:snapshot};
+   }
+   if(new Date().time-partyAt>30000){
+    var message:String=!teamQuotaModel?"等待组队副本次数模型超时":"组队副本未返回本轮次数更新";
+    resetTeamQuota();partyPhase="failed";throw new Error(message);
+   }
+   return {version:1,code:"ok",running:true,phase:partyPhase};
+  }

@@ -1,0 +1,114 @@
+  // A separate passive note follows the native tooltip without changing its layout.
+  private static var tip:DisplayObject,tipItem:Object,tipPanel:Sprite,tipSerial:uint;
+  private static var fashionByItem:Object;
+  private static function clearTip():void{
+   if(tip)tip.removeEventListener(Event.REMOVED_FROM_STAGE,onTipGone);
+   remove(tipPanel);tipPanel=null;tip=null;tipItem=null;++tipSerial;
+  }
+  private static function onTipGone(e:Event):void{if(tip===e.target)clearTip();}
+  private static function remember(view:Object,item:Object):void{
+   if(!prefs.pieces||!view||!item||!(view is DisplayObject))return;
+   clearTip();
+   tip=view as DisplayObject;tipItem=item;
+   tip.addEventListener(Event.REMOVED_FROM_STAGE,onTipGone,false,0,true);
+   setTimeout(refreshTip,35,tipSerial);
+  }
+  private static function refreshTip(epoch:uint,finalPass:Boolean=false):void{
+   if(tipSerial!=epoch||!tip)return;
+   try{
+    if(drawn(tip)&&prefs.pieces){
+     var lines:Array=pieceLines(tipItem,shortName(tip)=="RewardPackageItemTooltip");
+     if(lines.length){
+      remove(tipPanel);tipPanel=new Sprite();tipPanel.mouseEnabled=tipPanel.mouseChildren=false;
+      shade(tipPanel,274,12+lines.length*22);
+      for(var i:int=0;i<lines.length;i++){
+       var t:TextField=label(tipPanel,lines[i],8,5+i*22,258,0xb6efbb);
+       if(t.textWidth>253){var fmt:TextFormat=t.getTextFormat();fmt.size=11;t.setTextFormat(fmt);}
+      }
+      root.addChild(tipPanel);placeTip();
+     }
+    }
+   }catch(ignored:*){}
+   if(!finalPass&&tipSerial==epoch&&tip)setTimeout(retryTip,320,epoch);
+  }
+  private static function retryTip(epoch:uint):void{
+   if(epoch!=tipSerial||!tip)return;
+   if(!drawn(tip)){clearTip();return;}
+   // One late pass for asynchronous model initialization. Do not poll the bag.
+   refreshTip(epoch,true);
+  }
+  private static function placeTip():void{
+   if(!tipPanel)return;
+   if(!prefs.pieces||!drawn(tip)){clearTip();return;}
+   var r:Rectangle=tip.getBounds(root);
+   tipPanel.x=Math.max(1,Math.min(root.stageWidth-tipPanel.width-1,r.right+tipPanel.width+7<root.stageWidth?r.right+5:r.left-tipPanel.width-5));
+   tipPanel.y=Math.max(1,Math.min(root.stageHeight-tipPanel.height-2,r.y));
+  }
+  private static function fashionRows():Object{
+   return lookup("cfgData.CFGDataLibs")["getAllData"](lookup("cfgData.CFGDataEnum")["ENUM_FashionConfigCFG"]);
+  }
+  private static function getFashionFragment(id:uint):Object{
+   if(!fashionByItem){
+    var rows:Object=fashionRows(),index:Object={},total:int=0;
+    for each(var row:Object in rows)if(row&&row.composeItemId>0){index[row.composeItemId]=row;total++;}
+    if(total)fashionByItem=index;
+   }
+   return fashionByItem?fashionByItem[id]:null;
+  }
+  private static function pieceLines(item:Object,reward:Boolean):Array{
+   var lines:Array=[],list:Array=[],seen:Object={},bag:Object=lookup("bag.utils.BagUtils")["model"];
+   if(!bag)return lines;
+   if(reward){
+    var req:Class=lookup("reward.cmd.GetRewardCfgCommand"),cmd:Object=new req(uint(item.val2));cmd.call();
+    if(!cmd.cfg)return lines;
+    for each(var pool:Object in [cmd.cfg.items,cmd.cfg.randomItems])for each(var prize:Object in pool){
+     if(!prize||!prize.itemId||seen[prize.itemId])continue;
+     seen[prize.itemId]=true;
+     list.push(lookup("bag.conf.BagItemConf")["findDataById"](prize.itemId));
+    }
+   }else list.push(item);
+   var roster:Object;
+   try{roster=lookup("base.ApplicationData")["singleton"].getModel(lookup("def.ModelDef")["NINJA_SELF"]).list;}catch(noList:*){}
+   var byPiece:Object={},byId:Object={},ready:Boolean=false;
+   var loaded:Boolean=false;
+   for each(var info:Object in list)try{
+    if(!info||!info.id)continue;
+    var count:Number=Number(bag.getTotalItemNumById(info.id)),text:String="";
+    if(!isFinite(count)||count<0)continue;
+    if("cardFragmentNum" in info&&info.isFragment&&info.id!=20400125){
+     if(!loaded){
+      var config:Class=lookup("user.data.NinjaInfoConfig");
+      for each(var m:Object in roster){
+       if(!m||!m.id)continue;
+       ready=true;byId[m.id]=m;
+       var cfg:Object=config["getNinjaCfgInfo"](m.id);
+       if(cfg&&cfg.risingStarTatter)byPiece[cfg.risingStarTatter]=m;
+      }
+      loaded=true;
+     }
+     var member:Object=byPiece[info.id]||byId[info.ninjaId];
+     text=ninjaProgress(member,ready,count,int(info.cardFragmentNum));
+    }else if("beastFragmentNum" in info&&info.beastFragmentNum>0){
+     text="碎片 "+count+" / "+info.beastFragmentNum;
+    }else{
+     var fashion:Object=getFashionFragment(info.id);
+     if(fashion&&fashion.composeItemNum>0){
+      var model:Object=lookup("base.ApplicationData")["singleton"].getModel(lookup("def.PluginDef")["TABARD"]);
+      text=model&&model.fashionList&&model.getProtoFashionInfo(fashion.id)?"已拥有":"合成 "+count+" / "+fashion.composeItemNum;
+     }
+    }
+    if(text){
+     var name:String=String(info.name)+(("title" in info&&info.title)?info.title:"");
+     name=name.replace(/碎片$/,"");
+     lines.push((name.length>11?name.substr(0,10)+"…":name)+"   "+text);
+    }
+   }catch(unknownItem:*){}
+   return lines;
+  }
+  private static function ninjaProgress(member:Object,ready:Boolean,count:int,need:int):String{
+   if(!member||member.starLevel<=0)return ready&&need>0?"招募 "+count+" / "+need:"持有 "+count;
+   var stars:int=member.starLevel;
+   if(stars>=5)return stars+"星  持有 "+count;
+   var next:int=member.starUpgradeInfo?int(member.starUpgradeInfo.needPieceNum):0;
+   return stars+"星  "+(next>0?"升星 "+count+" / "+next:"持有 "+count);
+  }

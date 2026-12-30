@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+  <title>FlashLite · 阵容模拟器</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="catalog.js" defer></script>
+  <script src="formation.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>阵容模拟器</h1>
+      <p id="version"></p>
+    </header>
+    <div class="layout">
+      <section class="panel">
+        <h2>布阵</h2>
+        <div class="grid" id="grid" aria-label="选择上阵位置"></div>
+        <p class="note" id="grid-help">选择格子，再选忍者。最多上阵四人。</p>
+        <div class="actions">
+          <button type="button" id="remove">移除选中忍者</button>
+          <button type="button" id="reset">清空</button>
+        </div>
+        <label for="search">搜索忍者</label>
+        <input id="search" type="search" placeholder="忍者名或编号" autocomplete="off">
+        <div id="matches" class="matches" aria-label="忍者搜索结果"></div>
+      </section>
+      <section class="panel simulation">
+        <h2>追打预览</h2>
+        <div id="talent-row" hidden>
+          <label for="talent">主角追打天赋</label>
+          <select id="talent"></select>
+        </div>
+        <label for="starter">起手技能</label>
+        <select id="starter"></select>
+        <label for="state">起手后状态</label>
+        <select id="state">
+          <option value="">由技能配置决定</option>
+          <option>小浮空</option><option>大浮空</option><option>击退</option><option>倒地</option>
+        </select>
+        <ol id="chain" aria-live="polite"></ol>
+        <p class="note">同一目标按格号顺序预览。实战中的命中概率、累计连击、召唤和特殊被动会影响结果。</p>
+        <details>
+          <summary>查看队伍技能</summary>
+          <div id="skills"></div>
+        </details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

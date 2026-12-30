@@ -1,0 +1,101 @@
+  // Shop numbers follow the game's variety-shop tabs, followed by the two exchange tabs and merchants.
+  private static var configuredMarket:Object={},marketCopperDefault:Boolean=true;
+  private static function shopPanel(k:int):String {return k<4?P+"varietyShop.view.VarietyShopView":k<6?SHOP:k==6?MARKET:TRAVEL;}
+  private static function goodsName(id:uint):String {
+   var bag:Class=getDefinitionByName("bag.utils.BagUtils") as Class;
+   var d:Object=bag["createItemData"](id,1);return d?String(d.name):String(id);
+  }
+  private static function shopFind(root:DisplayObjectContainer,cl:String,id:uint):Object {
+   if(!root)return null;
+   for(var i:int=0;i<root.numChildren;i++){
+    var v:Object=root.getChildAt(i);
+    if(type(v)==cl){
+     if(cl==P+"varietyShop.view.render.StockItemRender"){
+      var d:Object=v.data;if(d&&d.itemInfo&&uint(d.itemInfo.goodsId)==id)return v;
+     }else{
+      d=read(v)[0];
+      if(d&&uint(cl==P+"universeFuzion.bet.view.render.ShopItemRender1"?d.id:d.itemData.id)==id)return v;
+     }
+    }
+    else if(v is DisplayObjectContainer){var found:Object=shopFind(v as DisplayObjectContainer,cl,id);if(found)return found;}
+   }
+   return null;
+  }
+  private static function shopRows(k:int,p:Object):Array {
+   var a:Array=read(p),rows:Array=[],it:Object;
+   if(k<4){
+    if(!a[0]||!a[0][k])return null;
+    var shop:Object=a[0][k];if(!shop.isOpen)return [];
+    for each(it in shop.itemInfo)rows.push({id:it.goodsId,item:it.itemId,name:goodsName(it.itemId),left:it.itemStorage,price:it.price,pack:it.num});
+   }else if(k<6){
+    if(a[3].selectedIndex!=(k==4?0:1)||a[4].setting)return null;
+    var list:Object=k==4?a[5]:a[2];if(!list||!(k==4?a[6]:a[1]).parent)return null;
+    for each(it in list){
+     var d:Object=k==4?it:it.itemData;
+     rows.push({id:d.id,item:d.id,name:d.name,left:d.num,price:it.price,locked:k==5&&potionName(d.name)});
+    }
+   }else{
+    if(!a[1]||a[1].type!=(k==6?3:10)||!a[1].items||!a[1].items.length)return null;
+    var money:uint=getDefinitionByName("bag.utils.BagUtils")["MONEY_ID"];
+    for each(it in a[1].items){
+     var price:int=it.price;
+     if(k==7)price=Math.floor(price*it.num*(it.discountPersent>0&&it.discountPersent<10?it.discountPersent/10:1));
+     rows.push({id:it.id,item:it.id,name:it.name,left:it.soldOut?0:1,price:price,pack:it.num,locked:marketName(it.name),copper:it.payingItemId==money,onlyGold:it.onlyGoldLimit,currency:it.payingItemId});
+    }
+   }
+   return rows;
+  }
+  private static function shopAction(input:String):Object {
+   var x:Array=input.split(":"),op:int=int(x[0]),k:int=int(x[1]),id:uint=uint(x[2]),qty:int=int(x[3]);
+   if(k<0||k>7)return {code:"invalid_shop"};
+   if(op==4&&k>=6){configuredMarket={};marketCopperDefault=Boolean(id);return {code:"ok"};}
+   if(op==5&&k>=6){configuredMarket[id]=Boolean(qty);return {code:"ok"};}
+   var p:Object=find(shopPanel(k)),a:Array;
+   if(op==0){
+    if(!p){
+     if(k<4)openCommand("varietyShop.command.OpenVarietyShopCommand",k);
+     else if(k<6)openCommand("universeFuzion.command.OpenBetShopCommand",k==4?0:1);
+     else openCommand(k==6?"rankingStore.cmd.OpenBlackMarketCommand":"rankingStore.cmd.OpenXingJiaoCommand");
+    }else if(k<4)p.setTab(k);
+    else if(k<6&&read(p)[3].selectedIndex!=(k==4?0:1)){p.close();openCommand("universeFuzion.command.OpenBetShopCommand",k==4?0:1);}
+    return {code:"ok"};
+   }
+   if(!p||!p.isShow)return {code:"waiting"};
+   if(!exposed(p))return {code:"waiting"};
+   if(op==3){p.close();return {code:"ok"};}
+   a=read(p);
+   if(k<4&&int(a[1].selectedIndex)!=k)return {code:"waiting"};
+   var rows:Array=shopRows(k,p);if(rows==null)return {code:"waiting"};
+   if(op==1)return {code:"ok",rows:rows.slice(id,id+8),total:rows.length};
+   if(op!=2||k>=6||qty<=0)return {code:"invalid_action"};
+   var row:Object=null;
+   for each(var r:Object in rows)if(uint(r.id)==id){if(row)return {code:"ambiguous_item"};row=r;}
+   if(!row||row.left<=0||row.price<=0||uint(row.item)!=uint(x[4])||row.price!=int(x[5])||row.left!=int(x[6]))return {code:"changed"};
+   var control:Object,fields:Array,n:int;
+   if(k<4){
+    control=shopFind(p.content as DisplayObjectContainer,P+"varietyShop.view.render.StockItemRender",id);
+    if(!control){a[2].text=row.name;a[3](new Event(Event.CHANGE));return {code:"waiting"};}
+    fields=read(control);n=Math.min(qty,row.left,int(fields[0].max));
+    if(n<=0||!fields[1].itemBg.buyBtn.enabled)return {code:"insufficient"};
+    var userUtils:Class=getDefinitionByName("user.utils.UserUtils") as Class;
+    if(!userUtils["validateSecondPassword"]())return {code:"password_required"};
+    fields[0].value=n;if(fields[0].value!=n)return {code:"quantity_changed"};
+    fields[2]();
+   }else{
+    var raw:Object=k==4?a[5]:a[2],item:Object;
+    for each(var entry:Object in raw)if(uint(k==4?entry.id:entry.itemData.id)==id)item=entry;
+    if(!item||k==5&&item.setting)return {code:"changed"};
+    n=Math.min(qty,row.left);if(k==5)n=Math.min(n,int(a[0]/row.price));
+    if(n<=0)return {code:"insufficient"};
+    var layout:Object=k==4?a[6]:a[1];
+    var klass:String=P+"universeFuzion.bet.view.render.ShopItemRender"+(k==4?"1":"2");
+    control=shopFind(layout as DisplayObjectContainer,klass,id);
+    if(!control){layout.dataProvider=[item];return {code:"waiting"};}
+    fields=read(control);
+    if(fields[0]!==item||!fields[2]||!(fields[3] is Function))return {code:"waiting"};
+    fields[1].value=n;fields[1].dispatchEvent(new Event(Event.CHANGE));
+    if(fields[1].value!=n||!fields[2].enabled)return {code:"insufficient"};
+    fields[3](4);
+   }
+   return {code:"submitted",quantity:n};
+  }

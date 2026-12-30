@@ -1,0 +1,86 @@
+  // This loop belongs to the ordinary Arena screen, never to the helper's queue.
+  private static var firstTimer:Timer,firstStop:Boolean=false,firstCancelSent:Boolean=false;
+  private static var firstDriving:Boolean=false;
+  private static var firstProgress:String="";
+  private static var firstLastClick:Number=0;
+  public static function firstRunning():Boolean{return running&&task=="arena_first";}
+  public static function firstBusy(op:String):Object {
+   var c:String=op=="party_12"?"finish_busy":op.indexOf("party_")==0?"prepare_busy":"already_running";
+   return {version:1,code:c,task:"arena_first",phase:phase,message:"正在手动轮换竞技场首胜，请等待恢复原阵容",running:true,done:false};
+  }
+  private static function firstLog(line:String):void{
+   try{if(ExternalInterface.available)ExternalInterface.call("console.log","FLASHLITE_ARENA_FIRST "+line);}catch(ignore:*){}
+  }
+  private static function firstNote(s:String):void{
+   firstLog(s);s=s.replace(/^Error: /,"");
+   try{cls("com.tencent.morefun.naruto.util.GameTip")["show"](s);}catch(ignore:*){}
+  }
+  // Read the game's per-ninja award notification before MainView consumes
+  // and clears the list. Do not modify the list or infer a grant from a win.
+  private static const FIRST_EVENT:String="arena_push_FirstWinNinjaLists";
+  private static var firstApp:Object,firstModel:Object;
+  private static function firstAward(e:Event):void {
+   if(!firstRunning()||!arenaFirst||!firstModel||e.currentTarget!==firstApp)return;
+   try{
+    arenaFirst.checkOwner(firstApp.selfInfo);
+    var names:String=arenaFirst.credit(firstModel.FirstWinNinjaList);
+    if(names)firstLog("游戏确认忍者首胜 · "+names);
+   }catch(error:*){firstLog("未读到首胜名单，等待仓库复核");}
+  }
+  private static function firstSignal(on:Boolean):void{
+   try{if(ExternalInterface.available)ExternalInterface.call("console.log","FLASHLITE_ARENA_FIRST_STATE "+(on?"1":"0"));}catch(ignore:*){}
+  }
+  private static function firstSummary(title:String,names:Array):void{
+   for(var i:int=0;i<names.length;i+=8)firstLog("上次仓库复核 · "+title+"（"+names.length+"） · "+names.slice(i,i+8).join("、"));
+  }
+  private static function firstFinish(note:String):void{
+   if(arenaFirst){
+    firstSummary("未尝试",arenaFirst.untried);
+    firstSummary("已战未获首胜",arenaFirst.tried);
+    firstSummary("与前两手同系",arenaFirst.fixed);
+    firstSummary("受限",arenaFirst.unavailable);
+   }
+   if(firstApp)try{firstApp.removeEventListener(FIRST_EVENT,firstAward);}catch(ignore:*){}
+   firstApp=firstModel=null;
+   if(firstTimer){firstTimer.stop();firstTimer.removeEventListener(TimerEvent.TIMER,firstTick);firstTimer=null;}
+   firstStop=firstCancelSent=false;firstSignal(false);firstNote(note);
+   // Background tabs can throttle the periodic HUD timer beyond the next click.
+   if(arenaButtonHost&&arenaButtonHost.stage)try{paintArenaControls(arenaButtonHost);}catch(ignore:*){}
+  }
+  private static function firstClick(e:MouseEvent):void{
+   e.stopImmediatePropagation();
+   if(firstRunning()){firstPulse(true);arenaButtonTick(null);return;}
+   if(running||new Date().time-firstLastClick<800)return;
+   try{
+    var p:Object=find(ARENA);
+    if(!p||!p.isShow||!exposed(p)||!p.model||p.model.m_tabIdx!=0||read(p)[1]!==arenaButtonHost)return;
+    if(read(p)[2].visible){firstNote("已有匹配，退出匹配后再启动首胜轮换");return;}
+    firstLastClick=new Date().time;firstProgress="";firstStop=firstCancelSent=false;
+    var r:Object=cls("flashlite.DailyBridge")["startArenaFirst"]();
+    if(!firstRunning()){firstNote(r&&r.message?r.message:"未能启动，请检查当前竞技场阵容");return;}
+    try{
+     firstApp=cls("base.ApplicationData")["singleton"];
+     firstModel=p.model;
+     firstApp.addEventListener(FIRST_EVENT,firstAward,false,100);
+    }catch(unavailable:*){firstLog("首胜通知不可用，按仓库角标复核");}
+    firstTimer=new Timer(230);firstTimer.addEventListener(TimerEvent.TIMER,firstTick);firstTimer.start();
+    firstSignal(true);firstLog("开始核对普通竞技场阵容和首胜标记");arenaButtonTick(null);
+   }catch(err:*){if(firstRunning())stop(String(err));else firstNote("无法读取竞技场："+String(err));}
+  }
+  private static function firstTick(e:TimerEvent):void{firstPulse(false);}
+  // The native host can wake a hidden Flash instance or request cancellation.
+  // A pulse without a prior button click is always a no-op.
+  public static function firstPulse(cancel:Boolean=false):Boolean{
+   if(!firstRunning())return false;
+   if(cancel&&!firstStop){firstStop=true;firstLog("请求停止，等待本场结算或布阵回执");}
+   if(firstDriving)return true;
+   firstDriving=true;
+   try{
+    invoke("step");
+    if(firstRunning()){
+     var tag:String=phase+" · "+lastAction+(readInfo&&readInfo.firstRemaining!=null?" · 待首胜 "+readInfo.firstRemaining:"");
+     if(tag!=firstProgress){firstLog(tag);firstProgress=tag;}
+    }
+   }finally{firstDriving=false;}
+   return firstRunning();
+  }

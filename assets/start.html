@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="leaf">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>首页 · FlashLite</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--bg:#f7f3eb;--fg:#222835;--soft:#605b53;--accent:#a64118;--rule:#ded6c7;--button:#f87d2e;--btntext:#211d18;--tab:#fffdf8;--title:KaiTi,"Microsoft YaHei UI";--radius:6px}
+:root[data-theme=simple]{--bg:#fff;--fg:#172841;--soft:#52647c;--accent:#185bc7;--rule:#e0e7f0;--button:#2563cc;--btntext:white;--tab:#f3f6fa;--title:"Microsoft YaHei UI";--radius:10px}
+:root[data-theme=classic]{--bg:#101c2a;--fg:#f7efdb;--soft:#c2d1dd;--accent:#ffda84;--rule:#435469;--tab:#1f3449;--radius:2px}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:14px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif}
+[data-theme=classic] body{background-image:radial-gradient(ellipse at 40% -15%,#264968,transparent 64%)}
+.page{max-width:1160px;margin:auto;padding:20px 34px 32px}
+header,.brand,.home-nav,.footer,.keys,.card-links,.actions,.palettes,.picker{display:flex;align-items:center;flex-wrap:wrap}
+header,.footer{justify-content:space-between}
+.brand{font:bold 21px "Segoe UI",sans-serif;letter-spacing:-.6px}
+.logo{width:29px;height:29px;margin-right:7px;color:#f47129;fill:currentColor}
+[data-theme=simple] .logo{color:var(--button)}[data-theme=classic] .logo{color:var(--accent)}
+.edition{font:13px "Microsoft YaHei UI";margin-left:13px;padding-left:13px;border-left:1px solid var(--rule);color:var(--soft);letter-spacing:0}
+button,a,summary,.picker,input{cursor:pointer;font:inherit;color:var(--accent)}
+button{padding:5px 10px;border:none;background:none}
+button:hover,summary:hover,a:hover{text-decoration:underline}
+:focus{outline:2px solid var(--accent);outline-offset:3px}
+section:focus{outline:0}
+.palettes{margin:0 15px 0 0;background:var(--tab);padding:3px;border:1px solid var(--rule);border-radius:8px}
+.picker{position:relative;white-space:nowrap;font-size:12px;line-height:26px;height:26px;color:var(--soft)}
+.picker input{position:absolute;opacity:0;width:100%;height:100%;margin:0}
+.picker span{padding:0 9px;border-radius:5px}
+.picker span:before{content:"";display:inline-block;vertical-align:1px;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--mark)}
+.picker input:checked+span{background:var(--fg);color:var(--bg);font-weight:600}
+.picker input:focus+span{outline:1px solid var(--accent)}
+.hero{position:relative;display:flex;align-items:center;isolation:isolate;overflow:hidden;min-height:242px;border-radius:var(--radius);margin:20px 0 27px;background:linear-gradient(113deg,#fbe6bc,#ffca82)}
+.hero:before{position:absolute;content:"";top:0;bottom:0;right:0;left:36%;background:radial-gradient(rgba(182,98,23,.16) .8px,transparent 1px) 0 0/5px 5px;-webkit-mask-image:linear-gradient(90deg,transparent,#000);pointer-events:none}
+.hero-content{position:relative;z-index:2;padding:30px 0 30px 5%;width:52%}
+h1,h2,h3,p{margin:0}h1{font:700 43px/1.35 var(--title),sans-serif;letter-spacing:.5px}
+h1 span{font:bold .89em/1.35 "Segoe UI",sans-serif}
+.hero p{margin:7px 0 20px;color:var(--soft);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hero p b{color:var(--fg);margin-left:12px}
+.actions>*{font-size:14px;padding:0 20px;min-height:39px;line-height:39px;font-weight:bold;border:none;border-radius:6px;text-decoration:none}
+.primary{background:var(--button);color:var(--btntext)}.primary span{font:normal 12px "Segoe UI";margin-right:8px}
+.secondary{background:#ffffffed;color:#162938;margin-left:10px;box-shadow:0 0 0 1px #3e47551c}
+.actions>*:hover{filter:brightness(1.06);text-decoration:none}
+.manga{position:absolute;top:0;bottom:0;right:0;width:53%;mix-blend-mode:multiply;overflow:hidden;pointer-events:none}
+.manga img{width:100%;position:absolute;right:-3%;top:50%;transform:translateY(-29%) rotate(-7deg);-webkit-mask-image:linear-gradient(90deg,transparent 10%,#000 26%,#000 76%,transparent 89%);opacity:.92}
+.manga span{position:absolute;top:18%;left:7%;text-align:center;font:bold 24px/1.25 KaiTi;color:#aa311d;border:3px double;border-radius:3px;padding:4px 3px;transform:rotate(-10deg)}
+.characters{display:none;position:absolute;right:2%;width:45%;top:0;bottom:0;overflow:hidden}
+.character{margin:0;width:55%;position:absolute;top:0;left:0}
+.character img{width:100%;display:block}.ino{left:-7%}.sakura{left:55%}.tsunade{left:24%;top:-6px}
+[data-theme=simple] .characters,[data-theme=classic] .characters{display:block}
+[data-theme=simple] .manga,[data-theme=classic] .manga{display:none}
+[data-theme=simple] .hero{background:linear-gradient(116deg,#f2f7ff,#e3edfc);border:1px solid #d4e4fa}
+[data-theme=simple] .hero:before{content:none}
+[data-theme=simple] h1{font-size:35px;font-weight:700;letter-spacing:-.6px}
+[data-theme=classic] .hero{background:repeating-radial-gradient(circle at 82% 49%,#9bdfed09 1px 3px,transparent 4px 15px),linear-gradient(104deg,#172639,#255776);border:4px double #c5a460;box-shadow:inset 0 0 21px #0a1829}
+[data-theme=classic] h1,[data-theme=classic] h2{color:var(--accent);text-shadow:0 2px 1px #000}
+[data-theme=classic] .actions>*{color:white;padding:0 26px;text-shadow:0 1px 1px #000;border:3px double #d3b168;background:linear-gradient(#902901,#e16a1b 42%,#b23805 53%,#8c2804);clip-path:polygon(0 50%,12px 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,12px 100%)}
+[data-theme=classic] .actions .secondary{background:linear-gradient(#0a334d,#0a85b1 44%,#005784 55%,#10263b)}
+.docs{display:grid;grid-template-columns:1.04fr 1fr;grid-gap:42px;align-items:start}
+.doc{min-width:0;color:var(--soft);scroll-margin-top:17px}
+h2,h3{font-weight:600;color:var(--fg)}
+h2{font-size:19px;display:inline-block;margin-right:12px}
+h3{font-size:15px;margin:14px 0 4px}
+ol,ul{margin:7px 0 0;padding:0;list-style:none}
+.doc>ol{counter-reset:step}
+.doc>ol>li,.doc>ul>li{position:relative;border-bottom:1px solid var(--rule);padding:10px 0 10px 33px;line-height:1.65}
+.doc>ol>li:before{content:counter(step,decimal-leading-zero);counter-increment:step;position:absolute;left:0;color:var(--accent);font:600 14px/1.65 "Segoe UI"}
+.doc>ul>li{padding-left:18px}
+.doc>ul>li:before{content:"";position:absolute;top:19px;left:2px;background:var(--accent);transform:rotate(45deg);width:6px;height:6px}
+strong{font-weight:600;color:var(--fg)}
+details{margin:12px 0}
+summary{font-weight:600}
+details p,details li{font-size:13px;margin:8px 0}
+time{font-size:12px;font-weight:600;color:var(--soft)}
+details time{display:block;margin-top:18px}
+.link{display:inline-block;margin-top:4px;text-decoration:none;font-size:13px}
+.card-links{margin-top:11px}
+.card-links a{margin-right:17px}
+.footer{border-top:1px solid var(--rule);padding-top:14px;margin-top:17px;color:var(--soft);font-size:12px}
+.keys span{margin:4px 5px 4px 0;padding:0 6px;border:1px solid var(--rule);background:var(--tab);border-radius:4px}
+.footer small{font-size:11px}
+@media(max-width:950px){.page{padding:16px 22px}.hero{min-height:200px}.character{width:62%}.sakura{left:52%}.hero-content{padding-left:4%}.actions>*{padding:0 15px}.docs{grid-gap:26px}.manga img{width:117%;right:-8%}.manga span{left:0}}
+@media(max-width:815px){.page{padding:14px}.docs{grid-template-columns:1fr}.hero{margin:14px 0 20px;min-height:172px}.brand .edition{display:none}.hero-content{width:57%;padding:20px}.hero h1{font-size:29px}.hero p{font-size:14px;margin-bottom:12px}.manga span{display:none}.character{width:69%}.hero .actions>*{font-size:13px;padding:0 14px}.home-nav button{font-size:13px;padding:4px 5px}.palettes{margin-right:4px}}
+@media(max-width:625px){.page{padding:12px}header .brand{font-size:17px}.home-nav{width:100%;margin-top:9px;justify-content:space-between}.hero p{font-size:13px}.hero-content{width:75%;padding:18px}.hero h1{font-size:27px}.manga{opacity:.45}.characters{opacity:.83}.hero .actions>*{font-size:13px;padding:0 12px}.picker span{padding:0 5px}.manga img{width:330px;right:-40px}.character{width:100%}.sakura,.ino{display:none}.tsunade{left:8%}.doc{font-size:13px}}
+@media(max-width:430px){.hero-content{width:100%}.palettes{margin-bottom:4px}.manga,.characters{opacity:.23}.home-nav{justify-content:flex-start}}
+@media(max-height:600px){.hero{min-height:164px;margin:12px 0 16px}.hero-content{padding-top:14px;padding-bottom:14px}.hero h1{font-size:27px}.hero p{margin:5px 0 12px}.page{padding-top:10px}}
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="brand"><svg viewBox="0 0 30 30" class="logo" aria-hidden="true"><path fill-rule="evenodd" d="M0 2Q10 4 15 8Q20 2 28 0Q26 10 22 15Q28 20 30 28Q20 26 15 22Q10 28 2 30Q4 20 8 15Q2 10 0 2M18 15a3 3 0 1 1-6 0a3 3 0 1 1 6 0"/></svg>FlashLite<!-- full-only --><span class="edition">64 位 · 独立账号</span><!-- /full-only --><span hidden data-recorder-only class="edition">键鼠录制版</span></div>
+    <nav class="home-nav" aria-label="首页帮助">
+      <div class="palettes" role="radiogroup" aria-label="界面主题">
+        <label class="picker" style="--mark:#fa812c"><input type="radio" name="palette" value="leaf" checked><span>木叶手记</span></label>
+        <label class="picker" style="--mark:#599dff"><input type="radio" name="palette" value="simple"><span>简约白</span></label>
+        <label class="picker" style="--mark:#d49e42"><input type="radio" name="palette" value="classic"><span>原游戏风格</span></label>
+      </div>
+      <button type="button" data-jump="quick-start">快速入门</button>
+      <button type="button" data-jump="updates">更新日志</button>
+    </nav>
+  </header>
+  <section class="hero" aria-labelledby="naruto-title">
+    <div class="hero-content">
+      <h1 id="naruto-title">火影忍者 <span>OL</span></h1>
+      <p id="welcome">选择上方的账号标签，前往官网选区登录。</p>
+      <p id="account" hidden>当前账号<b id="account-name"></b></p>
+      <div class="actions">
+        <a class="primary" href="https://huoying.qq.com/server/website/"><span aria-hidden="true">▶</span>进入游戏</a>
+        <!-- full-only -->
+        <input type="button" value="日常助手" id="open-panel" class="secondary" hidden onclick="window.open('start.html#daily-helper','_blank')">
+        <!-- /full-only -->
+      </div>
+    </div>
+    <div class="manga" aria-hidden="true"><img alt="" src="backdrops/volume-28.png" draggable="false"><span>木<br>叶</span></div>
+    <div class="characters" aria-label="木叶女忍者">
+      <figure class="character sakura"><img src="characters/sakura.png" alt="春野樱" draggable="false"></figure>
+      <figure class="character ino"><img src="characters/ino.png" alt="山中井野" draggable="false"></figure>
+      <figure class="character tsunade"><img src="characters/tsunade.png" alt="纲手" draggable="false"></figure>
+    </div>
+  </section>
+  <div class="docs">
+    <section class="doc" id="quick-start" tabindex="-1" aria-labelledby="guide-title">
+      <h2 id="guide-title">快速入门</h2>
+      <ol>
+        <li><strong>打开账号。</strong>在「管理账号」中添加昵称，再点击账号标签进入游戏。</li>
+        <!-- full-only -->
+        <li><strong>选择任务。</strong>打开「自动化 → 日常任务」，在课程表勾选任务。双击可改时间，所有已打开账号共用这份课程表。</li>
+        <li><strong>立即执行一次。</strong>点「执行课程表（全部账号）」检查当前时段。只想跑一项，可右键任务并确认单独执行。</li>
+        <li><strong>按时自动执行。</strong>勾选「启用定时课程表」，保持游戏和助手运行。按 F8 停止任务和监视。</li>
+        <!-- /full-only -->
+        <li hidden data-recorder-only><strong>录制操作。</strong>登录游戏，点击工具栏「键鼠」开始录制。按 F8 停止。</li>
+        <li hidden data-recorder-only><strong>重放操作。</strong>回到同一账号的相同画面，设置重放次数和间隔。退出程序会清空本次录制。</li>
+      </ol>
+      <details><summary>切换主题、账号与快捷键</summary>
+        <p>直接点首页上方的三种主题，也可以从窗口工具栏选择「主题」。窗口较窄时看「更多」。主题对本机所有账号生效。</p>
+        <p>在游戏里按 Tab 切换已打开账号。声音跟随当前页面。默认按 Alt + 1 隐藏或恢复窗口，隐藏期间静音。两组按键都可在「快捷键」中修改。</p>
+        <p>工具栏「自动」旁的百分比是实际缩放比例，点击可改为固定比例。全屏时将鼠标移到屏幕顶边可显示工具栏。窗口较窄时，在「更多」中查找其余工具。</p>
+      </details>
+      <!-- full-only -->
+      <details><summary>黑市、商店与多账号设置</summary>
+        <p>在「自动购买」里按账号设置商品和数量；队伍预设也按账号保存。黑市在 08:05、11:05、14:05、17:05、20:05、23:05 检查，行脚商人在 12:05、18:05 检查，均为北京时间，以课程表设置为准。</p>
+        <p>执行课程表会开启已勾选商人时点的后续监视。当前任务或活动占用时，商人等待结束后补查；只轮购已打开的账号。其他每日商店在日常收尾时处理。</p>
+        <p>助手的左右箭头或 Tab 可切换查看账号，切换查看不会主动中断任务；各账号进度分别显示。组队按已打开账号顺序每 3 个一组，尾组 2 人也会尝试组队，参与条件以游戏为准。</p>
+      </details>
+      <details><summary>怎么看进度？任务异常怎么办？</summary>
+        <p>课程表显示当前查看账号的进度：绿色为已完成，浅绿为指标达成或本时段已巡检，红色为异常；灰字项目暂不支持。游戏里的任务列表显示储备体力、监视提示及尚未完成的项目。</p>
+        <p>停止后用「继续任务」接着检查；失败项目可用「清理并重试本项异常」或「清理全部异常并重试」。如果怀疑已完成状态不对，在助手空闲时点「清理已完成记录」，再点「执行课程表（全部账号）」。</p>
+        <p>清理完成缓存不删除队伍、商品、时间设置，也不清空实际购买和挑战次数记录。重新检查时已无次数的项目仍会正常标绿。</p>
+        <p>在「账号进度」点「打开各账号运行日志」，或在「日志」页打开日志文件夹。反馈问题时附上账号名、发生时间、对应日志及当时页面。</p>
+      </details>
+      <details><summary>暂停、后台运行与更新</summary>
+        <p><strong>F8</strong> 停止任务和监视；「本项结束后暂停」只暂停本轮日常，商人等定时监视继续。恢复后请检查课程表总开关和勾选项目。</p>
+        <p>助手通过游戏内部接口执行，不需要框选画面或移动鼠标。切到其他程序、最小化或使用老板键时，定时监视仍按设置工作；电脑休眠、断网、游戏未登录时无法正常执行。</p>
+        <p>更换主程序和助手前先退出两者，再覆盖新版。重新登录后检查账号、任务勾选和商品设置；跨设备迁移可使用账号设置的导出／加载功能。</p>
+      </details>
+      <a class="link" href="../快速使用说明.txt" target="_blank" rel="noopener">打开纯文字使用说明 →</a>
+      <!-- /full-only -->
+    </section>
+    <section class="doc" id="updates" tabindex="-1" aria-labelledby="updates-title">
+      <h2 id="updates-title">更新日志</h2>
+      <!-- full-only -->
+      <time datetime="2026-12-29">2026 年 12 月 29 日</time>
+      <ul><li><strong>启动显示。</strong>本地首页准备好主题和插图后，主窗口、工具栏与首页一起显示。首页加载异常时仍可打开主窗口。</li></ul>
+      <time datetime="2026-12-28">2026 年 12 月 28 日</time>
+      <ul>
+        <li><strong>押镖。</strong>先用免费次数接 SS，再用背包已有的押运许可证接 SS，每趟 1 张。无证或背包未确认时只接零费用 S。优先短册街、火之寺，只用免费刷新。</li>
+        <li><strong>首胜轮换。</strong>连败后继续匹配，优先拆开输过的组合。剩下的忍者互相同系时，按三人队逐个上场。若只剩和带队忍者同系的忍者，会停止并恢复原阵容。只有赢了五场仍未确认新增首胜时，才会触发进度保护。按 F8 可随时请求停止。</li>
+        <li><strong>任务调度。</strong>手动轮换期间，黑市和宝箱等任务先排队，轮换结束后在有效时段内补做。</li>
+      </ul>
+      <time datetime="2026-12-27">2026 年 12 月 27 日</time>
+      <ul>
+        <li><strong>游戏内按钮。</strong>「自动冲六道」和「首胜轮换」使用竞技场原生按钮，分别在段位战斗和休闲战斗下方，窗口过矮时改为并排。八门遁甲直接点击原来的「自动」开始或停止自动修炼，五个单次修炼入口保持原样。</li>
+        <li><strong>竞技场首胜。</strong>在普通竞技场摆好前两手，带队忍者第 1 个行动，主角第 2 个行动。其余两手可留空。点击休闲战斗下方「首胜轮换」，会安排后两手，核对实际出手顺序后打休闲赛，进场即开启自动战斗。再次点击或按 F8 停止，结束时恢复原阵容。无需开启日常助手。</li>
+        <li><strong>首胜进度。</strong>优先选有「首胜」角标的忍者。每场记录出战名单和胜负，结合游戏首胜通知与回仓角标复核进度。缺少第二名可搭配的待首胜忍者时，用无角标的队友补位。无进展时按上方新版规则暂停。中断后再点按钮会先核对原阵容。</li>
+      </ul>
+      <!-- /full-only -->
+      <time datetime="2026-12-26">2026 年 12 月 26 日</time>
+      <ul>
+        <li><strong>界面主题。</strong>新增木叶手记、简约白和原游戏风格。切换后无需重新登录。</li>
+        <li><strong>主界面。</strong>两排工具栏为账号标签留出更多空间。自动缩放显示实际比例，FPS 和内存读数分开显示。</li>
+        <!-- full-only -->
+        <li><strong>游戏增强。</strong>点游戏左侧「增强」可开关碎片明细、战力变动、秘卷属性和时装筛选。战斗中按住 Shift 点忍者查看状态和已记录的普攻。</li>
+        <li><strong>画面。</strong>可选减弱路人和战斗特效。实验性补帧只在可插值的画面增加绘制，不改游戏倍速。三项默认关闭。</li>
+        <li><strong>忍者培养。</strong>在忍者窗口按分组收藏，设置收集属性优先级和预留体力。批量修行或觉醒需确认，本次补材料扫荡另行勾选。</li>
+        <li><strong>周末追击。</strong>跨图赶路临时提至 5 倍速，原倍速更高时保持不变。沿途换图会重新计时，停留 30 秒后从当前位置再寻路一次。</li>
+        <li><strong>日常助手。</strong>支持按任务状态筛选，队伍预设集中在「队伍设置」。</li>
+        <li><strong>离线预检。</strong>在助手的「模块管理」查看版本与检查结果，也可导入离线签名包。</li>
+        <li><strong>模块更新。</strong>增量更新通过签名验证后才安装。写入校验失败时执行版本回退，保留原文件。</li>
+        <li><strong>课程表。</strong>恢复课程表调度时按账号复核已适配且可安全重试的任务。单次执行忍考不再附带其他扫荡。</li>
+        <!-- /full-only -->
+        <li><strong>首页。</strong>查看帮助后仍可直接打开本地 SWF 和故障记录。</li>
+      </ul>
+      <!-- full-only -->
+      <details><summary>历史更新 · 2026 年 11 月至 12 月</summary>
+      <time datetime="2026-12-25">2026 年 12 月 25 日</time>
+      <ul>
+        <li>通灵抓捕提前处理奖励通知，核对战果和场景。战斗长时间无进展时检查并刷新卡住的账号。</li>
+        <li>中断后保留通灵退队记录，下次任务前核对原队伍、离场并确认退队。</li>
+        <li>更新副本模块，适配技能书、忍考扫荡和幻象领奖窗口。</li>
+      </ul>
+      <time datetime="2026-12-21">2026 年 12 月 21 日</time>
+      <ul>
+        <li>右键课程表任务，确认后单独执行一次。周末福利默认继续检查到次日凌晨 5 点。</li>
+        <li>追击寻路超时且仍停在其他地图时，记录当前位置并继续处理其余周末福利。</li>
+      </ul>
+      <time datetime="2026-12-16">2026 年 12 月 16 日</time>
+      <ul>
+        <li>任务开始前复核自动挖宝，清理残留状态。忍战、通灵抓捕等限时活动优先中断挖宝，持续无法释放时刷新对应账号并重试。</li>
+      </ul>
+      <time datetime="2026-12-14">2026 年 12 月 14 日</time>
+      <ul>
+        <li>恢复兑换商品图标上的背包已有数量。游戏更新时，自动检查兑换界面模块的兼容性。</li>
+      </ul>
+      <time datetime="2026-12-03">2026 年 12 月 3 日</time>
+      <ul>
+        <li>「忍具特训」新增「自动投掷」。指针进入甜区时投掷，上一投确认扣除次数后才继续。</li>
+      </ul>
+      <time datetime="2026-12-01">2026 年 12 月 1 日</time>
+      <ul>
+        <li>仙界战场确认入场后挂机，等待游戏结算并确认离场，再恢复该账号的日常任务。</li>
+      </ul>
+      <time datetime="2026-11-29">2026 年 11 月 29 日 · 常规战斗版</time>
+      <ul>
+        <li><strong>邮件附件。</strong>附件仓库的「全部提取」旁新增「领取非日印邮件」。含日之印的邮件整封保留，包括同时附有其他道具的邮件。</li>
+        <li><strong>战斗画面。</strong>恢复常规布局，暂停两侧的养成面板和战斗增减益估算。</li>
+      </ul>
+      <time datetime="2026-11-28">2026 年 11 月 28 日 · 回放与素材</time>
+      <ul>
+        <li><strong>战斗回放。</strong>从「自动化」菜单保存上一场录像、开启自动保存或在独立窗口播放。录像按账号分文件夹，保存位置可更改。</li>
+        <li><strong>本地素材。</strong>在工具栏「素材」中开启缓存。已打开的账号共用一个素材目录，之后启动也能复用。</li>
+        <li><strong>忍者协助。</strong>已解锁的协助卡显示当前等级、最高等级和本级节点进度。</li>
+      </ul>
+      <time datetime="2026-11-24">2026 年 11 月 24 日</time>
+      <ul>
+        <li>押镖接单后默认等 30 秒再出发，可在助手里调整。已接镖后遇到页面暂时不可用，先等待恢复，随后复查原镖单。</li>
+        <li>黑市遇到无法处理的界面，仅刷新受影响的账号。重登后重新读取库存，已提交但结果未确认的购买保留待查。</li>
+      </ul>
+      <time datetime="2026-11-23">2026 年 11 月 23 日</time>
+      <ul>
+        <li>通灵兽抓捕未开放时，显示等待下一轮预约检查。实际完成抓捕后，确认离开副本再继续其他任务。</li>
+        <li>单纯的抓捕预约检查与商人同时到点时，优先处理商人。仍在抓捕的账号收尾后再补查。</li>
+      </ul>
+      <time datetime="2026-11-19">2026 年 11 月 19 日 · 合并更新</time>
+      <h3>跨天复核与课程表</h3>
+      <ul>
+        <li><strong>早上 7 点复核。</strong>跨天后的自动完成状态检查从北京时间 07:00 开始。游戏次数仍按凌晨 5 点归属，课程表原有执行时间不变。</li>
+        <li><strong>清理已完成记录。</strong>课程表顶部新增按钮，可清理所有已打开账号的完成缓存。旧日志、旧回包不会恢复已清理的标记；新查询确认完成后仍会标绿。</li>
+        <li><strong>补排漏掉的日常。</strong>计时检查延迟后，补排仍在开放时段的已勾选日常；助手重启后保留尚未启动的自动排队项目。</li>
+      </ul>
+      <h3>任务衔接与活动</h3>
+      <ul>
+        <li><strong>温泉与黑市：</strong>修正温泉状态串到后续任务的问题。黑市被活动占用时保留待补买，解除占用后重新查库存。</li>
+        <li><strong>组队副本：</strong>领奖后重新查询每日、每周剩余次数；次数未确认时不重复开战。</li>
+        <li><strong>忍界大战：</strong>结合结算、下一场信息和最新服务端状态判断结束，避免最后一轮结束后一直占用任务。</li>
+        <li><strong>通灵抓捕与叛忍：</strong>修正多人抓捕场景识别及目标寻找；跳过忙碌目标，明确挑战失败后改找下一个。</li>
+      </ul>
+      </details>
+      <!-- /full-only -->
+      <div class="card-links" aria-label="本地工具">
+        <a class="link" href="start.html#open-swf" target="_blank">打开本地 SWF</a>
+        <a class="link" href="../tests/flash-test.html">运行 Flash 测试</a>
+        <a class="link" href="start.html#diagnostics" target="_blank">查看故障记录</a>
+      </div>
+    </section>
+  </div>
+  <footer class="footer">
+    <div class="keys"><span>F11</span> 全屏　<span>长按 Esc</span> 退出全屏　<span>Ctrl + L</span> 输入网址</div>
+    <small>角色美术 © 原权利方</small>
+  </footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  var names=['leaf','simple','classic'], nativeHost=false;
+  var pickers=document.querySelectorAll('input[name=palette]');
+  function useTheme(id) {
+    document.documentElement.setAttribute('data-theme',names[id]||names[0]);
+    for(var i=0;i<pickers.length;i++)pickers[i].checked=i===id;
+  }
+  window.flashLiteApply=function(theme,alias) {
+    nativeHost=true;
+    useTheme(theme);
+    if(alias){
+      document.getElementById('account').hidden=false;
+      document.getElementById('account-name').textContent=alias;
+      document.getElementById('welcome').hidden=true;
+    }
+    var opener=document.getElementById('open-panel');
+    if(opener)opener.hidden=false;
+  };
+  for(var i=0;i<pickers.length;i++)pickers[i].addEventListener('change',function(){
+    var chosen=names.indexOf(this.value);
+    if(chosen<0)return;
+    if(nativeHost)window.open('start.html#theme-'+names[chosen],'_blank');
+    else useTheme(chosen);
+  });
+  // The optional assistant launcher belongs exclusively to the full edition.
+})();
+// The native popup handler requires the exact home URL, without a fragment.
+document.querySelectorAll('[data-jump]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var section = document.getElementById(button.getAttribute('data-jump'));
+    section.focus({preventScroll:true});
+    section.scrollIntoView({block:'start'});
+  });
+});
+</script>
+</body>
+</html>

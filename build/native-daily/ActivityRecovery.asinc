@@ -1,0 +1,165 @@
+  // Task boundaries must never return a previous task's successful state as an error.
+  private static var managedSpring:Boolean=false;
+  private static var treasureCheckAt:Number=0,treasureStopAt:Number=0;
+  private static function checkTreasure(e:Object,ai:Object,priority:Boolean):Object {
+   var now:Number=new Date().time,isTreasure:Boolean=type(ai)==P+"ai.ais.TreasureAI";
+   if((ai&&!isTreasure)||(!isTreasure&&!treasureStopAt)){
+    treasureCheckAt=treasureStopAt=0;return null;
+   }
+   var active:int=-1;
+   try {
+    var query:Class=cls("RSModel.command.CheckNeedAutoTreasureCommand"),cmd:Object=new query();
+    var finish:String=String(cls("com.tencent.morefun.framework.base.CommandEvent")["FINISH"]);
+    var receive:Function=function(event:Object):void {
+     if(cmd.isAutoTreasure is Boolean)active=cmd.isAutoTreasure?1:0;
+    };
+    cmd.addEventListener(finish,receive);
+    try{cmd.call();}finally{cmd.removeEventListener(finish,receive);}
+   }catch(ignore:Error){}
+   if(!isTreasure&&active!=1){treasureCheckAt=treasureStopAt=0;return null;}
+   if(!priority&&!treasureStopAt&&active!=0){
+    treasureCheckAt=0;
+    return {version:1,code:"activity_occupied",done:false,message:active==1?"正在自动挖宝，保留当前进度":"无法确认挖宝状态，保留当前进度"};
+   }
+   if(!treasureCheckAt)treasureCheckAt=now;
+   if(!priority&&!treasureStopAt&&now-treasureCheckAt<450)
+    return {version:1,code:"prepare_pending",message:"自动挖宝已关闭，复核残留 AI"};
+   if(!treasureStopAt||now-treasureStopAt>=2000){
+    treasureStopAt=now;
+    try{if(active!=0)command("RSModel.command.AutoTreasureCommand",false);}catch(cancelError:Error){}
+    try{if(isTreasure&&read(e)[0]===ai)command(P+"ai.commands.StopAICommand",ai.type);}catch(stopError:Error){}
+   }
+   return {version:1,code:"prepare_pending",treasureStopping:true,
+    message:active==0?"清理残留挖宝 AI，等待确认释放":"限时活动优先，停止自动挖宝并复核"};
+  }
+  public static function automationBusy(name:String,priority:Boolean=false):Object {
+   var fight:Object=model("battleStart");
+   if(fight&&fight.isFighting)return {version:1,code:"already_in_battle",task:name,running:false,done:false,message:"当前仍在战斗，等待结束后再启动 "+name};
+   var e:Object=executer("aiLogic"),ai:Object=e?read(e)[0]:null;
+   if(name=="prepare"&&e){
+    var treasure:Object=checkTreasure(e,ai,priority);
+    if(treasure)return treasure;
+   }
+   // Only take back the built-in idle trustee after our own stamina handoff.
+   // Never stop a wanted, raid or manually-started unrelated AI.
+   if(managedSpring&&ai&&type(ai)==P+"ai.ais.TrusteeshipGroupAI"){
+    command(P+"ai.commands.StopAICommand",ai.type);ai=read(e)[0];
+   }
+   if(ai)return {version:1,code:"another_game_auto_running",task:name,running:false,done:false,
+    message:"游戏自动流程占用："+type(ai)+"；本项 "+name+" 尚未启动",info:{autoType:type(ai)}};
+   if(managedSpring&&name!="spring"){
+    var panel:Object=find(SPRING_VIEW);if(panel)panel.close();
+    managedSpring=false;
+   }
+   return null;
+  }
+
+  private static var teamRechecks:int=0,teamRecheckAt:Number=0,teamBeforeWeek:int=-1,teamBeforeFriendship:int=-1;
+  private static function teamRecheck():void {
+   var m:Object=model("dungeonTeam");
+   if(!m){stop("组队领奖后次数模型未就绪，待重新核实");return;}
+   teamRechecks++;go("team_recheck");requestTeamQuota(m);
+   lastAction="领奖后重新查询组队每日／每周／友情剩余次数（第 "+teamRechecks+" 次）";
+  }
+
+  private static var warServerStatus:int=-1,warServerCanEnter:Boolean=true,warServerAt:Number=0;
+  private static var warEndKey:String="",warEndAt:Number=0;
+  private static function warMayLeave(kind:String,data:Object,status:int,next:Object):Boolean {
+   var fight:Object=model("battleStart");if(fight&&fight.isFighting)return false;
+   if(status==(kind=="mix"?3:5))return true;
+   if(kind!="local"||status!=4){warEndKey="";return false;}
+   var now:Number=new Date().time,clock:Date=new Date(now+8*3600000);
+   var minute:int=clock.getUTCHours()*60+clock.getUTCMinutes();
+   // Keep earlier rounds, including victories that lead to another field.
+   if(minute<21*60+10)return false;
+   if(next&&int(next.startHour)*60+int(next.startMin)>minute)return false;
+   var mine:Boolean=false,u:Object=cls("base.ApplicationData")["singleton"].selfInfo;
+   if(data&&data.battle_field_data)for each(var field:Object in data.battle_field_data){
+    if(!field||int(field.battle_result)==0||!field.playerArr)continue;
+    for each(var player:Object in field.playerArr)if(player&&player.playerKey&&String(player.playerKey.uin)==String(u.uin))mine=true;
+   }
+   if(now-warServerAt>15000){
+    if(warProbeCmd&&now-warProbeAt>12000)releaseWarProbe();
+    if(!warProbeCmd)requestWarProbe(false);
+    return false;
+   }
+   if(warServerStatus!=4&&warServerStatus!=5)return false;
+   if(!mine&&warServerCanEnter)return false;
+   var key:String=String(data.battleRound)+":"+status+":"+mine+":"+warServerStatus;
+   if(warEndKey!=key){warEndKey=key;warEndAt=now;return false;}
+   return now-warEndAt>=2000;
+  }
+
+  private static var activityNpc:Object,activityPriorCmd:Object,activityFightCmd:Object,activityFightFailed:Boolean=false,activityFightAccepted:Boolean=false;
+  private static var activityNpcAt:Number=0,activityContacted:Boolean=false,rebelScanAt:Number=0,rebelScanScene:int=0;
+  private static function releaseActivityTarget():void {
+   if(activityFightCmd){activityFightCmd.removeEventListener("finish",activityFightReply);activityFightCmd.removeEventListener("faild",activityFightReply);}
+   activityNpc=activityFightCmd=activityPriorCmd=null;activityFightFailed=activityFightAccepted=activityContacted=false;
+  }
+  private static function activityFightReply(e:Event):void {
+   if(e.currentTarget!==activityFightCmd)return;
+   activityFightFailed=e.type=="faild";activityFightAccepted=e.type=="finish";
+  }
+  private static function npcState(npc:Object):Array {
+   return npc&&("__flDailyRead" in npc)?read(npc):null;
+  }
+  private static function npcUnavailable(npc:Object):String {
+   if(!npc||("isDestroyed" in npc&&npc.isDestroyed))return "目标已消失";
+   var a:Array=npcState(npc);
+   if(a){if(a[0])return "目标正在战斗";if(a[1]||a[2])return "目标死亡／结算中";if(!a[3])return "目标不可交互";}
+   if(("protectedCd" in npc)&&Number(npc.protectedCd)>flash.utils.getTimer())return "目标保护时间未结束";
+   return "";
+  }
+  private static function startActivityTarget(npc:Object,cfg:Object):void {
+   releaseActivityTarget();activityNpc=npc;activityNpcAt=new Date().time;
+   var prior:Array=npcState(npc);activityPriorCmd=prior&&prior.length>4?prior[4]:null;
+   groupNpcPrompt=cfg.prewarConfirmation?String(cfg.prewarConfirmation):cfg.confirmbox?"你将进入一场有较大难度的战斗，要挑战吗？":"";
+   armBattle();lastAction="目标 "+cfg.id+"：寻路／请求挑战，等待实际进入战斗";
+   if(("isInViewPoint" in npc)&&npc.isInViewPoint&&("contacted" in npc)){
+    activityContacted=true;npc.contacted();
+   }else command("player.commands.SelfMoveToNpcCommand",cfg.id);
+  }
+  private static function activityTargetStep():Boolean {
+   if(battleStarted){releaseActivityTarget();return false;}
+   var now:Number=new Date().time,cfg:Object=activityNpc?activityNpc.getCfg():null,a:Array=npcState(activityNpc);
+   readInfo.target=cfg?cfg.id:0;readInfo.requestAccepted=activityFightAccepted;readInfo.requestFailed=activityFightFailed;
+   if(a&&a.length>4&&a[4]&&a[4]!==activityPriorCmd&&a[4]!==activityFightCmd){
+    activityFightCmd=a[4];activityFightCmd.addEventListener("finish",activityFightReply);activityFightCmd.addEventListener("faild",activityFightReply);
+   }
+   if(groupNpcPrompt){
+    var dialog:Object=find(P+"npc.views.WantedNpcConfirm");
+    if(dialog&&textOf(dialog.content as DisplayObject).indexOf(groupNpcPrompt)>=0){click(dialog.content.fightBtn,"确认当前目标挑战");return true;}
+    if(confirmKnown([groupNpcPrompt]))return true;
+   }
+   if(activityFightFailed){retryActivityTarget("游戏拒绝挑战，改找下一目标");return true;}
+   if(!activityFightCmd&&!activityContacted&&activityNpc&&("isInViewPoint" in activityNpc)&&activityNpc.isInViewPoint){
+    var reason:String=npcUnavailable(activityNpc);
+    if(reason){retryActivityTarget(reason);return true;}
+    activityContacted=true;activityNpc.contacted();lastAction="到达目标 "+cfg.id+"，触发原生挑战";return true;
+   }
+   if(now-activityNpcAt>20000){
+    if(activityFightCmd&&!activityFightFailed){
+     blocked="waiting_activity_fight_receipt";
+     if(now-activityNpcAt>60000)stop("挑战已发送但入战未确认，保留待检查；未重复请求");
+     return true;
+    }
+    retryActivityTarget("20秒内未发出战斗请求，重新寻找可挑战目标");return true;
+   }
+   return false;
+  }
+  private static function retryActivityTarget(reason:String):void {
+   command("player.commands.StopSelfMoveCommand");expectedBattle=false;releaseActivityTarget();
+   if(task=="rebel")groupQuery();else beastQuery();lastAction=reason;
+  }
+  private static var beastLocateAt:Number=0;
+  private static function locateBeastTarget():void {
+   if(!beastMM||!beastData||!("battleNpcId" in beastData)||new Date().time<beastLocateAt)return;
+   var cfg:Object=cls("cfgData.CFGDataLibs")["getRowDataByOtherKey"](cls("cfgData.CFGDataEnum")["ENUM_GuildBeastCFG"],beastData.battleNpcId,"unitId");
+   if(!cfg||!cfg.battleNpcId)return;
+   var g:Object=cls("base.ApplicationData")["singleton"].globelInfo;
+   // Same configured NPC as the game's boss portrait; do not leave this dungeon.
+   if(int(cfg.sceneId)!=int(g.sceneId))return;
+   beastLocateAt=new Date().time+15000;
+   command("player.commands.SelfMoveToNpcCommand",cfg.battleNpcId);
+   lastAction="按游戏抓捕目标配置寻路：地图 "+cfg.sceneId+"，NPC "+cfg.battleNpcId;
+  }

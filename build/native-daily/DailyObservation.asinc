@@ -1,0 +1,174 @@
+  // Read-only account progress, one query at a time. Replies must match this
+  // request, character and reset interval. No task, panel or selection is started.
+  private static const observations:Array=[
+   ["tasks"],
+   ["strong","BEFALL_DUNGEON_QUERY_INFO","dungeon.ProtoGetBefallDungeonListRequest","dungeon.ProtoGetBefallDungeonListResponse"],
+   ["exam","GET_EXAM_INFO","ninjaexam.ProtoGetNinjaExamInfoReq","ninjaexam.ProtoGetNinjaExamInfoRsp"],
+   ["teamExam","CMD_EXAM_TEAM_QUERY","examTeam.ProtoExamTeamQueryReq","examTeam.ProtoExamTeamQueryRsp"],
+   ["home"],
+   ["tree","Family_QUERY_WISH_TREE","inc.EmptyMessage","family.ProtoQueryWishTreeRsp"],
+   ["orders","Family_DISPATCH_NINJA_QUERY","inc.EmptyMessage","family.ProtoDispatchNinjaQueryRsp"],
+   ["wheel","CMD_GUILD_LUCKY_WHEEL_QUERY","inc.EmptyMessage","guild.ProtoGuildLuckyWheelQueryRsp"],
+   ["donation","CMD_GUILD_DONATE_QUERY","inc.EmptyMessage","guild.ProtoGuildDonateQueryRsp"],
+   ["illusion"],
+   ["books"],
+   ["online"],
+   ["rank","CMD_RANK_BATTLE_GET_PLAYER_INFO","inc.EmptyMessage","rankBattle.ProtoGetRankBattleInfoRsp"],
+   ["space","CMD_UNIVERSE_GET_PLAYER_INFO","universeFuzionPre.ProtoUniverseGetRankBattleInfoReq","universeFuzionPre.ProtoUniverseGetRankBattleInfoRsp"]
+  ];
+  private static var observationOwner:String="",observationCycle:int,observationIndex:int;
+  private static var observationStart:Number,observationStamp:int,observationMask:int,observationState:Object;
+  private static var observationFirst:Boolean;
+  private static function publishObservation():void {
+   if(observationFirst||observationIndex>=observations.length)
+    observationPublished=observationCycle+" "+observationStamp+" "+observationMask;
+  }
+  private static var observationReply:Function,observationId:int,observationSent:Number,observationPublished:String="";
+  private static function releaseObservation():void {
+   if(observationCommand){
+    observationCommand.removeEventListener("finish",observationReply);observationCommand.removeEventListener("faild",observationReply);observationCommand=null;
+   }else if(observationReply!=null)try{cls("base.ProtocalUtil")["instance"].removeMessage(observationId,observationReply);}catch(ignored:*){}
+   observationReply=null;
+  }
+  private static function observationResult(kind:String,r:Object):void {
+   var item:Object,count:int=0;
+   switch(kind){
+    case "strong":
+     var clock:Number=Number(cls("base.ApplicationData")["singleton"].curServerTime);
+     for each(item in r.befallDungeonList){
+      if(!item||!item.hasBeginTime||!item.hasEndTime)return;
+      if(clock<item.beginTime||clock>item.endTime)continue;
+      if(!item.hasRemainderTimes||item.remainderTimes!==0)return;
+      count++;
+     }
+     if(count>0)observationMask|=4;
+     break;
+    case "exam":
+     var ex:Object=r.examinfo;
+     if(!ex||!r.hasExamTeamOpenFlag||ex.maxStage<=0||ex.currStage<=ex.maxStage||ex.freeCount!==0||ex.raidsTime!=0)return;
+     observationState.exam=true;
+     if(!r.examTeamOpenFlag)observationMask|=8;else observationState.teamExam=true;
+     break;
+    case "teamExam":
+     if(observationState.teamExam&&r.hasInfo&&r.info.hasCanRaids&&r.info.canRaids===0)observationMask|=8;
+     break;
+    case "tree":
+     if(observationState.greeted&&r.hasCanWish&&r.canWish===0&&r.hasWishTreeState&&r.wishTreeState.hasCanWater&&r.wishTreeState.canWater===0)observationMask|=16;
+     break;
+    case "orders":
+     if(!r.tasks||!r.tasks.length||!r.hasRemainAwardCount)return;
+     for each(item in r.tasks)if(!item||!item.hasTaskStatus||(item.taskStatus!=1&&item.taskStatus!=3))return;
+     if(r.remainAwardCount>0)for each(item in r.dispatchRecord)if(!item||!item.hasAwardStatus||item.awardStatus!=1)return;
+     observationMask|=32;break;
+    case "wheel":
+     if(r.hasRemainRollCount&&r.hasTotalRollCount&&r.totalRollCount>0&&r.remainRollCount===0)observationMask|=64;
+     break;
+    case "donation":
+     if(r.hasDailyMoneyDonateGuildContri&&r.hasMaxDailyMoneyDonateGuildContri&&r.maxDailyMoneyDonateGuildContri>0&&r.dailyMoneyDonateGuildContri>=r.maxDailyMoneyDonateGuildContri)observationMask|=128;
+     break;
+    case "online":
+     if(!r.hasInfo||!r.info.gift||r.info.gift.length!=3)return;
+     for each(item in r.info.gift)if(!item||!item.hasGiftStats||item.giftStats!=2)return;
+     observationMask|=1024;break;
+    case "rank":case "space":
+     if(r.hasPlayerInfo&&r.playerInfo.hasLeftTimes&&r.playerInfo.leftTimes===0)observationMask|=kind=="rank"?2048:4096;
+     break;
+   }
+  }
+  private static var observationCommand:Object;
+  private static function queryObservationCommand(kind:String):Boolean {
+   var c:Class,cmd:Object,subtype:int;
+   if(kind=="illusion"||kind=="books"){
+    c=cls("dungeon.command.RequestDungeonListCommand");subtype=kind=="illusion"?8:3;cmd=new c(subtype);cmd.treasureFlag=kind=="books";
+   }else if(kind=="tasks"){
+    c=cls("task.commands.RequestTaskListCommand");cmd=new c();
+   }else if(kind=="home"){
+    c=cls("home.cmd.RequestHomeNinjaListCommand");cmd=new c();
+   }else if(kind=="online"){
+    c=cls(P+"welfare.commands.NewOnlineGiftCommand");
+    cmd=new c(0);
+   }else return false;
+   var reply:Function=function(e:Event):void {
+    if(e.currentTarget!==observationCommand)return;
+    releaseObservation();
+    if(e.type!="finish"||("ecode" in cmd&&cmd.ecode!=0)||("errorCode" in cmd&&cmd.errorCode))return;
+    try{
+     var row:Object;
+     if(kind=="tasks"){
+      var tm:Object=model("task"),lines:Array=tm.getTaskInfosByType(10),arena:Array=tm.getTaskInfosByType(8);
+      if(arena&&arena.length==0&&hubDay==observationCycle&&(hubMask&(1<<6)))observationMask|=1;
+      if(lines&&lines.length&&tm.wantedRemainderNum===0){
+       var settled:Boolean=true;
+       for each(row in lines)if(!row||(row.state!=0&&row.state!=3))settled=false;
+       if(settled)observationMask|=2;
+      }
+     }else if(kind=="home"){
+      var ninjas:Array=homeNinjas();observationState.greeted=ninjas&&ninjas.length>0&&homeEligible(ninjas)==0;
+     }else if(kind=="online"){
+      if(cmd.data)observationResult(kind,{hasInfo:true,info:cmd.data});
+     }else{
+      var rows:Object=cmd.dungeons?cmd.dungeons[subtype]:null;
+      if(!rows||!rows.length)return;
+      var seen:Object={},exhausted:int=0,unlocked:int=0;
+      for each(row in rows){
+       if(!row||!row.id||seen[row.id])return;
+       seen[row.id]=true;
+       if(kind=="books"&&row.id!=4502&&row.id!=4504)continue;
+       if(kind=="illusion"&&!row.unlocked){exhausted++;continue;}
+       if(row.passUpperCount<=0||row.passCount!==row.passUpperCount)return;
+       unlocked++;exhausted++;
+      }
+      if(kind=="books"&&exhausted==2)observationMask|=512;
+      if(kind=="illusion"&&rows.length==3&&exhausted==3&&unlocked>0)observationMask|=256;
+     }
+     publishObservation();
+    }catch(unsupported:*){}
+   };
+   observationCommand=cmd;observationReply=reply;
+   cmd.addEventListener("finish",reply);cmd.addEventListener("faild",reply);cmd.call();
+   return true;
+  }
+  public static function observeDaily(cycle:int):String {
+   try{
+    var app:Object=cls("base.ApplicationData")["singleton"],u:Object=app.selfInfo;
+    if(!u||!u.uin||!u.svrId)return "";
+    var owner:String=u.uin+":"+u.svrId+":"+u.role,now:Number=new Date().time;
+    if(cycle!=observationCycle||owner!=observationOwner){
+     releaseObservation();observationOwner=owner;observationCycle=cycle;observationStart=0;observationPublished="";
+    }
+    if(!observationStart||(observationIndex>=observations.length&&observationReply==null&&now-observationStart>=240000)){
+     releaseObservation();observationFirst=!observationPublished.length;observationStart=now;observationStamp=int(now/1000);observationIndex=0;observationMask=0;observationState={};
+    }
+    if(observationReply!=null){
+     if(now-observationSent<10000)return observationPublished;
+     releaseObservation();
+    }
+    if(observationIndex>=observations.length){publishObservation();return observationPublished;}
+    var battle:Object=model("battleStart");if(!battle||battle.isFighting||running)return observationPublished;
+    var spec:Array=observations[observationIndex++],kind:String=spec[0];
+    if(kind=="teamExam"&&!observationState.teamExam||kind=="tree"&&!observationState.greeted||
+       (kind=="wheel"||kind=="donation")&&!guildId())return observationPublished;
+    observationSent=now;
+    if(queryObservationCommand(kind))return observationPublished;
+    var requestClass:Class=cls("serverProto."+spec[2]),req:Object=new requestClass();
+    if(kind=="teamExam")req.type=2;
+    if(kind=="illusion"||kind=="books")req.type=kind=="illusion"?8:3;
+    observationId=int(cls("def.ProtocolCmdDef")[spec[1]]);observationSent=now;
+    if(!observationId)return observationPublished;
+    var listener:Function=function(packet:Object):void {
+     if(observationReply!==listener||!packet||packet.clientMessage!==req)return;
+     releaseObservation();
+     try{
+      var rsp:Object=packet.serverMessage;
+      if(packet.error!==0||!rsp)return;
+      var result:Object="retInfo" in rsp?rsp.retInfo:rsp.ret;
+      if(!result||result.code!==0)return;
+      observationResult(kind,rsp);
+      publishObservation();
+     }catch(unsupported:*){}
+    };
+    observationReply=listener;
+    cls("base.ProtocalUtil")["instance"].sendMessageAndRsp(observationId,req,cls("serverProto."+spec[3]),listener,null,false,2);
+   }catch(unavailable:*){releaseObservation();}
+   return observationPublished;
+  }

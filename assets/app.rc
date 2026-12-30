@@ -1,0 +1,17 @@
+1 24 "app.manifest"
+101 ICON "app.ico"
+201 RCDATA "game_scale.js"
+202 RCDATA "manga_backdrops.js"
+203 RCDATA "flash_quality.js"
+#ifdef FL_REPLAY_RESOURCE
+204 RCDATA "replay/capture.swf"
+205 RCDATA "replay/viewer.swf"
+206 RCDATA "replay/battle.swf"
+207 RCDATA "replay/aid.swf"
+208 RCDATA "replay/battle.xml"
+209 RCDATA "exchange-inventory.swf"
+212 RCDATA "mail-without-sun.swf"
+#ifdef FL_INDRA_VIDEO_TEST
+210 RCDATA "build/indra-video-test/battle.swf"
+#endif
+#endif

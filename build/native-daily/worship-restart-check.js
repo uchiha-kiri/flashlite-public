@@ -1,0 +1,11 @@
+ var r;
+ call('worship_team_0:0,1:3,2:6,3:1');m.fixture('reset','worship_wait');call('begin_worship');await sleep(180);r=call('step');
+ test('pending match started exactly once',r.phase==='battle'&&m.fixture('worship_stats').matches===1);
+ r=call('worship_team_0:0,4:3,5:6,6:1');test('live task cannot be replaced',r.code==='already_running'&&r.task==='worship'&&r.leaseRemainingMs>0);
+ r=call('worship_roster');test('live task capture stays blocked',r.code==='already_running');
+ await sleep(10400);
+ r=call('worship_roster');test('abandoned snapshot stays read only',r.code==='ok'&&r.team.length===4&&m.fixture('worship_stats').cancels===0);
+ r=call('worship_team_0:0,4:3,5:6,6:1');test('configuration expires abandoned task instead of permanent lock',r.code==='ok'&&m.fixture('worship_stats').cancels===1);
+ r=call('read');test('old task no longer running',!r.running);
+ m.fixture('reset','worship_wait');r=call('begin_worship');test('new run can start with new preset',r.code==='ok'&&r.running);
+ call('stop');m.fixture('reset','worship_normal');m.fixture('worship_open');r=call('worship_roster');test('read does not launch a new match',r.code==='ok'&&m.fixture('worship_stats').matches===0);

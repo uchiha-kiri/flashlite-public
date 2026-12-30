@@ -1,0 +1,34 @@
+  // The HUD belongs to one game movie. Keep this listener independent of the helper task and selected tab.
+  private static var entryBattle:Object;
+  private static function bindBattleEntry():void {
+   try{
+    var current:Object=model("battleStart");
+    if(current===entryBattle)return;
+    if(entryBattle)entryBattle.removeEventListener("update",onBattleEntry);
+    entryBattle=null;
+    if(current){
+     current.addEventListener("update",onBattleEntry,false,10);
+     entryBattle=current;
+    }
+   }catch(notReady:Error){} // HUD initialization can precede the model. The HUD timer retries.
+  }
+  private static function onBattleEntry(e:Object):void {
+   if(e.key!="showFightScene"||e.currentTarget!==entryBattle)return;
+   try{
+    if(!entryBattle.isFighting||entryBattle.isWatch)return;
+    var state:Object=cls(P+"battle.data.BattleData")["singleton"];
+    if(state.isWatch||state.isReplay||state.isSharedReplaying)return;
+    var kind:int=state.fightType;
+    if(kind==cls("battle.def.RequestFightStartTypeDef")["FIRST_GUID_FIGHT"])return;
+    var modes:Class=cls(P+"battle.data.BattleTypeGroup");
+    if(!modes["isEnableAutoType"](kind))return;
+    // showBattleViewUI consumes this preference synchronously after showFightScene.
+    // The actual trustee command toggles auto, so never send it a second time.
+    if(!modes["getAutoStatus"](kind)){
+     try{entryBattle.autoFight();}catch(noCommand:Error){}
+     if(!modes["getAutoStatus"](kind)&&"setAutoStatus" in modes)modes["setAutoStatus"](kind,true);
+    }
+   }catch(error:Error){
+    trace("FlashLite: auto battle entry: "+error.message);
+   }
+  }

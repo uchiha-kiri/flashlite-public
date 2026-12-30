@@ -1,0 +1,66 @@
+  private static var actor:Object,statusBox:Sprite,oldStatus:String="";
+  private static const meanings:Object={
+   "点燃":"持续伤害，通常会限制受治疗","中毒":"持续受到毒伤",
+   "麻痹":"限制追打","目盲":"限制普攻","封穴":"限制释放奥义",
+   "混乱":"可能攻击己方","定身":"限制行动","睡眠":"无法行动，受击可能解除",
+   "迟缓":"出手顺序延后","压制免疫":"限制不良状态免疫"
+  };
+  private static function clearStatus(e:MouseEvent=null):void{
+   if(e)e.stopPropagation();
+   remove(statusBox);statusBox=null;oldStatus="";actor=null;
+  }
+  private static function inspectClick(e:MouseEvent):void{
+   if(!prefs.status||!e.shiftKey)return;
+   try{
+    var mgr:Object=lookup(P+"motion.manager.FightManagerCenter")["ninjaMgr"];
+    var ui:Object=lookup(P+"battle.data.UIData")["singleton"];
+    if(!mgr||!ui||!ui.self)return;
+    var best:Object=null,depth:Number=-Infinity;
+    for each(var team:Object in [ui.ours,ui.theirs])for each(var player:Object in team)for each(var unit:Object in player.ninjas){
+     var a:Object=mgr.getNinjaByPos(unit.pos);
+     if(a&&a.stage&&a.visible&&a.y>depth&&a.hitTestBody(int(e.stageX),int(e.stageY))){best=a;depth=a.y;}
+    }
+    if(!best)return;
+    e.stopPropagation();
+    if(actor===best){clearStatus();return;}
+    clearStatus();actor=best;updateStatus();
+   }catch(ignore:*){clearStatus();}
+  }
+  private static function statusLines(buffs:Array):Array{
+   var lines:Array=[];
+   for each(var b:Object in buffs){
+    if(!b||b.isOver)continue;
+    var name:String=b.cfg&&b.cfg.name?String(b.cfg.name):"效果 "+b.buffId;
+    var desc:String=meanings[name]||"";
+    lines.push(name+(b.overlay>1?" ×"+b.overlay:"")+(desc?"   "+desc:""));
+   }
+   return lines;
+  }
+  private static function updateStatus():void{
+   if(!actor)return;
+   if(!prefs.status||!actor.stage||!actor.data){clearStatus();return;}
+   var data:Object=actor.data;
+   var name:String=data.name||"阵位 "+data.pos;
+   var lines:Array=[];
+   if("__flBattleBuffs" in actor){
+    var buffs:Array=actor.__flBattleBuffs()[0] as Array;
+    lines=buffs?statusLines(buffs):["等待状态数据"];
+    if(!lines.length)lines.push("当前没有可见的状态记录");
+   }else lines.push("该版本的状态详情暂不可用");
+   try{
+    var count:int=lookup("flashlite.replay.ReplayCapture")["normals"](actor);
+    if(count>0)lines.unshift("本回合已记录普攻  "+count+" 次");
+   }catch(noCount:*){}
+   var stamp:String=name+"\n"+lines.join("\n");
+   if(stamp==oldStatus){statusBox.x=Math.max(4,root.stageWidth-318);return;}
+   oldStatus=stamp;remove(statusBox);statusBox=new Sprite();
+   statusBox.name="__flStatus";
+   var height:int=Math.min(root.stageHeight-96,Math.max(92,52+lines.length*22));
+   shade(statusBox,306,height);
+   label(statusBox,name,12,9,224,0xffdc92,14,true);
+   statusBox.addChild(button("关闭",239,7,55,clearStatus));
+   var t:TextField=label(statusBox,"",12,41,283,0xc3eadb,13,false,height-47);
+   t.multiline=t.wordWrap=t.mouseEnabled=true;t.text=lines.join("\n");
+   statusBox.x=Math.max(4,root.stageWidth-318);statusBox.y=75;
+   root.addChild(statusBox);
+  }

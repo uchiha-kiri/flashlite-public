@@ -1,0 +1,8 @@
+{
+  "version": "NarutoBeta7.24Build301",
+  "source_sha256": "0bf94b984d11b6a371224e92988155852dbf6b169634c813ebe121b3b0917417",
+  "patched_sha256": "5356d6d34511619f167a3e8f08f84093815be9d6bc0d4c4c9080b2da94107cdb",
+  "swf_bytes": 11893,
+  "battle_png_bytes": 3348,
+  "scope": "MapControl.setData/update/dispose only; keep all other game methods byte-for-byte"
+}
