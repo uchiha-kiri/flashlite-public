@@ -1,6 +1,8 @@
 # FlashLite
 
-FlashLite 是面向 Windows x64 的桌面启动器。本仓库提供桌面版源码快照。要直接运行程序，请从 [下载页](https://github.com/uchiha-kiri/flashlite-releases/releases/latest) 获取完整版或录制版。
+FlashLite 是面向 Windows x64 的桌面启动器。请在 [最新版本](https://github.com/uchiha-kiri/flashlite-public/releases/latest) 的 Assets 中下载以 `FlashLite-full-` 开头的 ZIP，解压后运行 `FlashLite\FlashLite.exe`。只需键鼠录制时，可下载 [录制版](https://github.com/uchiha-kiri/flashlite-releases/releases/download/v2026.12.26/FlashLite-recorder-20261226-themes.zip)。
+
+[更新记录](CHANGELOG.md) · [全部版本](https://github.com/uchiha-kiri/flashlite-public/releases) · [历史下载](https://github.com/uchiha-kiri/flashlite-releases/releases)
 
 ## 源码导览
 

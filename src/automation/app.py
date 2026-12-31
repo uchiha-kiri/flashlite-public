@@ -12,6 +12,13 @@ import os
 from pathlib import Path
 import queue
 import sys
+if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--local-exchange":
+    try:
+        from local_exchange import run_mapping
+        assets = Path(sys.executable).resolve().parents[2] / "assets" / "native-daily"
+        raise SystemExit(run_mapping(int(sys.argv[2]), assets))
+    except Exception:
+        raise SystemExit(2)
 import threading
 import time
 import tkinter as tk

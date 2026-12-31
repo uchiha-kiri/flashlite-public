@@ -4,7 +4,7 @@ from tkinter import ttk,filedialog
 from module_update import check,read,GOOD,BASELINE
 from module_status import MODULE_TASKS
 
-LABELS={'unchanged':'内置可用','verified_sidecar':'已验证','compatible_alias':'复用内置',
+LABELS={'local_display':'本地适配','unchanged':'内置可用','verified_sidecar':'已验证','compatible_alias':'复用内置',
         'changed':'待适配','manual_review':'需复核','needs_attention':'检查未完成'}
 def open_manager(root,path):
     old=getattr(root,'_module_manager',None)

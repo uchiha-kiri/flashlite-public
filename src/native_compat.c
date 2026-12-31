@@ -307,6 +307,10 @@ static int load_sidecar(const Route *route,const char source[65],int filtered,FL
     return keep_blob(data,(size_t)bytes,actual,output);
 }
 
+#ifndef FL_COMPAT_TEST
+#include "local_exchange.inc"
+#endif
+
 static int lookup(const Target *target){
     for(size_t i=0;i<used;i++)
         if(!wcscmp(routes[i].target.host,target->host)&&!wcscmp(routes[i].target.path,target->path))return (int)i;
@@ -330,13 +334,25 @@ static DWORD WINAPI verify(LPVOID arg){
 #ifdef FL_COMPAT_TEST
     int hashed=*digest || fixture_digest(&route->target,digest);
 #else
-    int hashed=*digest || download_digest(&route->target,digest);
+    unsigned char *official=NULL;
+    size_t length=0;
+    const Target *target=&route->target;
+    int local=!wcscmp(target->module->stem,L"naruto.exui")&&!daily.data;
+    int hashed;
+    if(local){
+        official=download_public_swf(target->host,target->path,&length);
+        length=official?normalize_swf(official,length):0;
+        hashed=length&&sha256(official,length,digest);
+    }else hashed=*digest || download_digest(target,digest);
 #endif
     int embedded=hashed&&!strcmp(digest,route->target.module->source_sha);
     int missing=0;
     if(hashed&&!embedded){
         if(!daily.data)load_sidecar(route,digest,0,&daily);
         if(!filtered.data && *route->target.module->filtered_sha)load_sidecar(route,digest,1,&filtered);
+#ifndef FL_COMPAT_TEST
+        if(local&&!daily.data)exchange_local(route->app_dir,official,length,digest,&daily);
+#endif
         missing=!daily.data || (*route->target.module->filtered_sha&&!filtered.data);
         if(missing){
 #ifdef FL_COMPAT_TEST
@@ -352,6 +368,9 @@ static DWORD WINAPI verify(LPVOID arg){
 #endif
         }
     }
+#ifndef FL_COMPAT_TEST
+    free(official);
+#endif
     AcquireSRWLockExclusive(&lock);
     route->embedded=embedded;route->daily=daily;route->filtered=filtered;
     if(hashed)memcpy(route->source,digest,sizeof(digest));
@@ -434,6 +453,8 @@ void fl_native_compat_stop(void){
 void fl_native_compat_clear(void){
 #ifndef FL_COMPAT_TEST
     fl_close_module_maintenance();
+    exchange_cached=(FLWorldBackgroundResource){0};
+    exchange_key[0]=0;
 #endif
     while(blobs){Blob *b=blobs;blobs=b->next;free((void*)b->resource.data);free(b);}
 }

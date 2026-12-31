@@ -1,4 +1,5 @@
 """Portable, anonymous updater. No account, configuration or game-session access."""
+import zlib
 import hashlib, json, re, time, os, tempfile, lzma, msvcrt, base64
 import urllib.request, urllib.parse, urllib.error
 from pathlib import Path
@@ -16,7 +17,7 @@ CHANNEL='https://github.com/uchiha-kiri/flashlite-releases/releases/download/mod
 CATALOG='channel-'+BASELINE+'.json'
 # Unknown price/charge rules must never be inferred from an available UI.
 SENSITIVE={'RankingStorePlugin','VarietyShopPlugin','UniverseFuzionPlugin','HuntLifePlugin'}
-GOOD=('unchanged','verified_sidecar','compatible_alias')
+GOOD=('unchanged','verified_sidecar','compatible_alias','local_display')
 
 def sha(data):return hashlib.sha256(data).hexdigest()
 def now():return datetime.now().astimezone().isoformat(timespec='seconds')
@@ -153,6 +154,15 @@ def inspect(path,index,folder,get):
             for variant,base in bases.items():
                 stem=f'{source}.{name}{variant}'
                 row['filter_status' if variant else 'status']='verified_sidecar' if local_ok(folder,stem,base) else 'changed'
+            if path == 'flash/core/naruto.exui.swf' and row['status'] == 'changed':
+                from local_exchange import adapt
+                try:
+                    output = adapt(data, folder)
+                except (ValueError, OSError, KeyError, lzma.LZMAError, zlib.error):
+                    row['detail'] = '兑换显示结构或模板不匹配，将使用原版界面'
+                else:
+                    row.update(status='local_display', display_sha256=sha(output),
+                               detail='本机已验证物品图标和四类提示框，加载时自动显示已有数量')
     except Exception as exc:
         row.update(status='manual_review' if name in SENSITIVE else 'needs_attention',detail='未核实官方资源 '+type(exc).__name__)
     return row
@@ -170,6 +180,12 @@ def cached_ok(report,tag,folder):
             if (folder/f'{baked}.{name}.blocked').exists():return False
             if row['source_sha256']==baked:continue
             if not bases or not re.fullmatch(DIGEST,row['source_sha256']):return False
+            if row['status']=='local_display':
+                from local_exchange import PATH, REFERENCE, template
+                if row['path'] != PATH or REFERENCE not in SHIPPED:return False
+                try:template(folder)
+                except Exception:return False
+                continue
             for variant,base in bases.items():
                 if not local_ok(folder,row['source_sha256']+'.'+name+variant,base):return False
         return True
@@ -260,7 +276,11 @@ def scan(folder,force,get):
     index=index_for(tag,get)
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows=list(pool.map(lambda key:inspect(key,index,folder,get),PINS))
-    updates,problem,notice=channel_refresh(folder,rows,get)
+    # An automatic check needs no release server when everything is usable.
+    if force or any(r.get('status')=='changed' or r.get('filter_status')=='changed' for r in rows):
+        updates,problem,notice=channel_refresh(folder,rows,get)
+    else:
+        updates,problem,notice=[], '', ''
     # A transient resource error must never clear a previous, confirmed block.
     old_by={r.get('path'):r for r in previous.get('modules',[]) if isinstance(r,dict)}
     for row in rows:
@@ -281,6 +301,8 @@ def scan(folder,force,get):
     save(target,report)
     left=sum(r['status'] not in GOOD for r in rows)
     text=f'检查 {len(rows)} 项，更新 {len(updates)} 项，待核对 {left} 项'
+    local=sum(r['status']=='local_display' for r in rows)
+    if local:text+=f'，本地适配 {local} 项'
     if updates:text+='。已打开游戏的账号请空闲时刷新以加载新模块'
     if notice:text+='。'+notice
     if problem:text+='。'+problem
